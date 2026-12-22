@@ -330,66 +330,173 @@
   .spin2{width:12px;height:12px;border:2px solid var(--border-strong);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
 
-  /* ==================== MAILBOXES VIEW ==================== */
-  .mb-panel{flex:1;min-height:0;display:flex;flex-direction:column}
-  .mb-toolbar{
-    flex:none;display:flex;flex-wrap:wrap;gap:9px 10px;align-items:flex-end;
-    padding:12px 15px;border-bottom:1px solid var(--border);background:var(--surface);
+  /* ==================== MAILBOXES VIEW (SIDEBAR + LIST, ZERO JERK) ==================== */
+  .mb-shell{
+    flex:1;min-height:0;
+    display:grid;grid-template-columns:284px minmax(0,1fr);gap:14px;
   }
-  .mb-account-group{display:flex;align-items:center;gap:6px;flex:1 1 320px;min-width:240px}
-  .mb-account-group .field{flex:1;min-width:0}
-  .mb-account-btns{display:flex;align-items:center;gap:5px;padding-top:21px;flex:none}
-  .mb-account-btns .btn{min-height:34px;height:34px}
-  .mb-account-btns .btn.icon-sm{width:34px}
+  @media (max-width:860px){
+    .mb-shell{grid-template-columns:1fr;grid-template-rows:auto minmax(420px,1fr)}
+  }
+
+  /* Left sidebar: Accounts + Folders */
+  .mb-sidebar{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .mb-sec{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .mb-sec-accounts{flex:0 1 auto;max-height:48%;border-bottom:1px solid var(--border)}
+  .mb-sec-folders{flex:1 1 52%}
+  .mb-sec-head{
+    flex:none;display:flex;align-items:center;gap:7px;padding:9px 12px;height:40px;
+    border-bottom:1px solid var(--border);background:var(--surface-2);
+  }
+  .mb-sec-title{font-size:11px;font-weight:720;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+  .mb-sec-list{
+    flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;
+    padding:6px;display:flex;flex-direction:column;gap:2px;
+  }
+
+  /* Account rows */
+  .mb-acc-item{
+    position:relative;display:flex;align-items:center;gap:8px;flex:none;
+    padding:7px 8px 7px 10px;border-radius:8px;border:1px solid transparent;
+    cursor:pointer;text-align:left;background:transparent;color:var(--text);
+    transition:background .12s,border-color .12s;min-height:48px;
+  }
+  .mb-acc-item:hover{background:var(--surface-2)}
+  .mb-acc-item.on{background:var(--accent-soft);border-color:var(--accent-line)}
+  .mb-acc-item.on::before{
+    content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--accent);
+  }
+  .mb-acc-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .mb-acc-row1{display:flex;align-items:center;gap:6px;min-width:0}
+  .mb-acc-dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--good)}
+  .mb-acc-dot.warn{background:var(--warn)}
+  .mb-acc-email{font-size:12.5px;font-weight:620;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mb-acc-sub{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--faint);min-width:0}
+  .mb-acc-tag{
+    font-size:10.5px;font-weight:650;padding:0 5px;border-radius:4px;
+    background:var(--surface-3);color:var(--muted);white-space:nowrap;
+  }
+  .mb-acc-item.on .mb-acc-tag{background:color-mix(in srgb, var(--accent) 16%, transparent);color:var(--accent)}
+  .mb-acc-acts{
+    display:flex;align-items:center;gap:2px;flex:none;
+    opacity:0;transition:opacity .12s;
+  }
+  .mb-acc-item:hover .mb-acc-acts,.mb-acc-item.on .mb-acc-acts,.mb-acc-item:focus-within .mb-acc-acts{opacity:1}
+  .mb-ico-btn{
+    width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--muted);
+    display:grid;place-items:center;cursor:pointer;padding:0;transition:background .1s,color .1s;
+  }
+  .mb-ico-btn:hover{background:var(--surface);color:var(--text)}
+  .mb-ico-btn.danger:hover{background:var(--bad-soft);color:var(--bad)}
+  .mb-ico-btn svg{width:13px;height:13px}
+
+  /* Folder rows */
+  .mb-folder-item{
+    display:flex;align-items:center;gap:8px;flex:none;width:100%;height:32px;padding:0 9px;
+    border:0;border-radius:7px;background:transparent;color:var(--muted);
+    font:inherit;font-size:12.5px;font-weight:550;cursor:pointer;text-align:left;
+    transition:background .1s,color .1s;min-width:0;
+  }
+  .mb-folder-item:hover{background:var(--surface-2);color:var(--text)}
+  .mb-folder-item.on{background:var(--accent-soft);color:var(--accent);font-weight:650}
+  .mb-folder-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+  .mb-folder-empty{padding:14px 10px;font-size:12px;color:var(--faint);text-align:center}
+
+  /* Right main pane */
+  .mb-main{display:flex;flex-direction:column;min-height:0;overflow:hidden;position:relative}
+  .mb-main-head{
+    flex:none;height:56px;padding:0 14px;border-bottom:1px solid var(--border);
+    display:flex;align-items:center;gap:12px;background:var(--surface);position:relative;
+  }
+  .mb-head-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .mb-head-title-row{display:flex;align-items:center;gap:8px;min-width:0}
+  .mb-head-folder{font-size:15px;font-weight:700;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mb-head-sub{font-size:11.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mb-head-actions{flex:none;display:flex;align-items:center;gap:7px}
+  .mb-progress{
+    position:absolute;left:0;right:0;bottom:-1px;height:2px;overflow:hidden;
+    opacity:0;pointer-events:none;transition:opacity .15s;
+  }
+  .mb-progress.on{opacity:1}
+  .mb-progress::after{
+    content:"";position:absolute;inset:0;width:40%;background:var(--accent);
+    animation:mb-slide 1.1s ease-in-out infinite;
+  }
+  @keyframes mb-slide{0%{transform:translateX(-110%)}100%{transform:translateX(350%)}}
 
   .mb-listbar{
-    flex:none;display:flex;align-items:center;gap:10px;padding:8px 15px;min-height:48px;
-    border-bottom:1px solid var(--border);background:var(--surface-2);flex-wrap:wrap;
+    flex:none;height:46px;display:flex;align-items:center;gap:10px;padding:0 14px;
+    border-bottom:1px solid var(--border);background:var(--surface-2);
+    transition:background .12s;
   }
   .mb-listbar.selecting{background:var(--accent-soft)}
-  .mb-listbar .count{font-weight:650;font-size:13px}
-  input.mb-search{width:230px;flex:0 1 230px;max-width:100%;min-height:30px;padding:4px 9px;font-size:12.5px}
+  .mb-listbar .count{font-weight:620;font-size:12.5px;color:var(--muted);white-space:nowrap}
+  .mb-listbar.selecting .count{color:var(--accent)}
+  .mb-search-wrap{position:relative;width:236px;flex:0 1 236px;min-width:140px}
+  .mb-search-wrap svg{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--faint);pointer-events:none}
+  input.mb-search{
+    width:100%;min-height:30px;height:30px;padding:4px 10px 4px 29px;
+    font-size:12.5px;border-radius:7px;background:var(--surface);
+  }
 
-  .mb-table-scroll{flex:1;min-height:0;overflow:auto;container-type:inline-size}
+  .mb-table-scroll{
+    flex:1;min-height:0;overflow-y:scroll;scrollbar-gutter:stable;
+    container-type:inline-size;background:var(--surface);transition:opacity .15s;
+  }
+  .mb-table-scroll.refreshing{opacity:.62;pointer-events:none}
   table.mb-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
   table.mb-table thead th{
     position:sticky;top:0;z-index:2;background:var(--surface);text-align:start;
-    font-size:11.5px;font-weight:650;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--border);
+    font-size:11px;font-weight:680;letter-spacing:.03em;text-transform:uppercase;color:var(--faint);
+    height:34px;padding:0 10px;border-bottom:1px solid var(--border);
   }
-  table.mb-table td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+  table.mb-table tbody tr{height:54px}
+  table.mb-table td{padding:0 10px;border-bottom:1px solid var(--border);vertical-align:middle}
   table.mb-table tbody tr:last-child td{border-bottom:0}
   table.mb-table tbody tr:hover td{background:var(--surface-2)}
   table.mb-table tbody tr.picked td{background:var(--accent-soft)}
   .col-pick{width:42px;text-align:center}
   .col-date{width:92px}
   .col-size{width:76px;text-align:end}
-  .col-act{width:48px}
-  td.date,td.size{color:var(--muted);font-size:12.5px;white-space:nowrap}
+  .col-act{width:46px}
+  td.date,td.size{color:var(--muted);font-size:12px;white-space:nowrap}
   td.size{text-align:end;font-variant-numeric:tabular-nums}
   .mb-table input[type=checkbox],.mb-listbar input[type=checkbox]{
     width:16px;height:16px;min-height:0;margin:0;accent-color:var(--accent);cursor:pointer;
   }
-  .open-mail{display:block;width:100%;text-align:start;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;min-width:0}
-  .line{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .open-mail{display:flex;flex-direction:column;justify-content:center;gap:1px;width:100%;height:53px;text-align:start;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;min-width:0}
+  .line{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
   .sender{font-weight:600;font-size:13px}
-  .subject{color:var(--muted);font-size:12.5px}
+  .subject{color:var(--muted);font-size:12px}
+  tr.unread .sender{font-weight:700}
   tr.unread .sender::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-inline-end:6px;vertical-align:middle}
   tr.unread .subject{color:var(--text)}
-  @container (width < 620px){
+  .del1{opacity:.35;transition:opacity .12s,background .1s,color .1s}
+  tr:hover .del1,.del1:focus-visible{opacity:1}
+  @container (width < 600px){
     .col-size,td.size{display:none}
     .col-date{width:66px}
   }
-  .empty{padding:48px 16px;text-align:center;color:var(--muted)}
-  .empty strong{display:block;color:var(--text);font-size:14.5px;margin-bottom:4px}
+  .empty{padding:52px 16px;text-align:center;color:var(--muted)}
+  .empty strong{display:block;color:var(--text);font-size:14px;margin-bottom:4px}
+
+  /* Shimmer skeleton rows (exact same 54px height -> zero jump!) */
+  .skel-bar{
+    height:11px;border-radius:5px;
+    background:linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%);
+    background-size:200% 100%;animation:skel 1.2s ease-in-out infinite;
+  }
+  @keyframes skel{0%{background-position:200% 0}100%{background-position:-200% 0}}
 
   .mb-foot{
-    flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;
-    padding:7px 15px;border-top:1px solid var(--border);background:var(--surface);min-height:36px;
-    font-size:12.5px;
+    flex:none;height:34px;display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:0 14px;border-top:1px solid var(--border);background:var(--surface-2);
+    font-size:12px;
   }
-  .mb-status{color:var(--muted)}
+  .mb-status{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mb-status.err{color:var(--bad);font-weight:550}
   .mb-status.ok{color:var(--good);font-weight:550}
+  .spin-ico{animation:spin .75s linear infinite}
 
   /* ==================== DIALOGS ==================== */
   dialog{
@@ -420,21 +527,6 @@
   dl.meta dd{margin:0;overflow-wrap:anywhere}
   .subject-full{margin-top:12px;padding:10px 12px;background:var(--surface-2);border-radius:8px;font-size:13px;
     max-height:220px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
-
-  /* Mailbox manager cards inside Manage All modal */
-  .acc-list{display:flex;flex-direction:column;gap:8px}
-  .acc-card{
-    display:flex;align-items:center;gap:12px;padding:11px 13px;
-    border:1px solid var(--border);border-radius:10px;background:var(--surface-2);
-  }
-  .acc-card.active{border-color:var(--accent-line);background:var(--accent-soft)}
-  .acc-info{flex:1;min-width:0}
-  .acc-email{font-weight:650;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .acc-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:11.5px;color:var(--muted)}
-  .acc-actions{display:flex;align-items:center;gap:5px;flex:none}
-  .acc-test-msg{font-size:11.5px;margin-top:4px}
-  .acc-test-msg.ok{color:var(--good)}
-  .acc-test-msg.err{color:var(--bad)}
 </style>
 </head>
 <body>
@@ -770,92 +862,105 @@
 
     <!-- ==================== VIEW 2: MAILBOXES ==================== -->
     <section class="view" id="view-mailbox" aria-label="Mailboxes" hidden>
-      <div class="panel mb-panel">
-        <!-- Toolbar -->
-        <div class="mb-toolbar">
-          <div class="mb-account-group">
-            <label class="field">
-              <span class="field-label">Mailbox</span>
-              <select id="account"></select>
-            </label>
-            <div class="mb-account-btns">
-              <button class="btn sm" type="button" id="addMailboxBtn" title="Add a new mailbox">
+      <div class="mb-shell">
+        <!-- LEFT SIDEBAR: Mailboxes + Folders (fixed width, zero layout shift) -->
+        <aside class="panel mb-sidebar" aria-label="Accounts and folders">
+          <div class="mb-sec mb-sec-accounts">
+            <div class="mb-sec-head">
+              <span class="mb-sec-title">Mailboxes</span>
+              <span class="badge" id="accCount">0</span>
+              <div class="spacer"></div>
+              <button class="btn primary xs" type="button" id="addMailboxBtn" title="Add a new mailbox">
                 <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Add
               </button>
-              <button class="btn icon-sm" type="button" id="editMailboxBtn" title="Edit selected mailbox" aria-label="Edit selected mailbox">
-                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+            </div>
+            <div class="mb-sec-list" id="accountList" role="listbox" aria-label="Saved mailboxes"></div>
+          </div>
+
+          <div class="mb-sec mb-sec-folders">
+            <div class="mb-sec-head">
+              <span class="mb-sec-title">Folders</span>
+              <span class="spin2" id="folderSpin" hidden></span>
+              <div class="spacer"></div>
+              <button class="mb-ico-btn" type="button" id="refreshFoldersBtn" title="Reload folders" aria-label="Reload folders">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-.9 4.5"/><path d="M20 5v6h-6"/></svg>
               </button>
-              <button class="btn icon-sm danger-text" type="button" id="deleteMailboxBtn" title="Delete selected mailbox" aria-label="Delete selected mailbox">
-                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+            </div>
+            <div class="mb-sec-list" id="folderList" role="listbox" aria-label="Folders">
+              <div class="mb-folder-empty">Select a mailbox</div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- RIGHT PANE: Fixed Header + Action Bar + Scrollable Mail List -->
+        <div class="panel mb-main">
+          <div class="mb-main-head">
+            <div class="mb-head-info">
+              <div class="mb-head-title-row">
+                <span class="mb-head-folder" id="mbHeadFolder">Mailboxes</span>
+                <span class="badge" id="mbHeadCount" hidden>0</span>
+              </div>
+              <div class="mb-head-sub" id="mbHeadSub">Choose a mailbox from the sidebar</div>
+            </div>
+            <div class="mb-head-actions">
+              <div class="seg" id="limitSeg" title="Max messages to fetch">
+                <button type="button" data-limit="50">50</button>
+                <button type="button" data-limit="200" class="on">200</button>
+                <button type="button" data-limit="500">500</button>
+                <button type="button" data-limit="2000">2K</button>
+              </div>
+              <button class="btn sm" type="button" id="upload" title="Put .eml files into this folder (IMAP APPEND)">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+                <span id="uploadLabel">Upload .eml</span>
               </button>
-              <button class="btn ghost sm" type="button" id="manageAllBtn" title="View, test, edit, or delete all mailboxes">
-                Manage all
+              <input type="file" id="uploadFile" accept=".eml,message/rfc822" multiple hidden>
+              <button class="btn primary sm" id="load" type="button" style="min-width:86px">
+                <svg class="ico ico-sm" id="loadIco" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-.9 4.5"/><path d="M20 5v6h-6"/></svg>
+                <span>Refresh</span>
               </button>
+            </div>
+            <div class="mb-progress" id="mbProgress"></div>
+          </div>
+
+          <div class="mb-listbar" id="listbar">
+            <input type="checkbox" id="checkAll" aria-label="Select all visible mails">
+            <span class="count" id="count" aria-live="polite">Ready</span>
+            <button class="btn ghost xs" id="clearSel" type="button" hidden>Clear</button>
+            <button class="btn danger xs" id="delSel" type="button" hidden>
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+              <span>Delete</span>
+            </button>
+            <button class="btn ghost xs danger-text" id="delAll" type="button" disabled>Delete all</button>
+            <div class="spacer"></div>
+            <div class="mb-search-wrap">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input type="search" class="mb-search" id="mailSearch" placeholder="Filter sender or subject…" aria-label="Filter loaded mails">
             </div>
           </div>
 
-          <label class="field" style="min-width:140px">
-            <span class="field-label">Folder</span>
-            <select id="folder"><option value="INBOX">INBOX</option></select>
-          </label>
-          <label class="field" style="width:112px">
-            <span class="field-label">Show</span>
-            <select id="limit">
-              <option value="50">Last 50</option>
-              <option value="200" selected>Last 200</option>
-              <option value="500">Last 500</option>
-              <option value="2000">Last 2000</option>
-            </select>
-          </label>
-          <button class="btn primary" id="load" type="button">
-            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-.9 4.5"/><path d="M20 5v6h-6"/></svg>
-            Load
-          </button>
-          <button class="btn" type="button" id="upload" title="Put .eml files into this folder (IMAP APPEND)">
-            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
-            <span id="uploadLabel">Upload .eml</span>
-          </button>
-          <input type="file" id="uploadFile" accept=".eml,message/rfc822" multiple hidden>
-        </div>
+          <div class="mb-table-scroll" id="mbTableScroll">
+            <table class="mb-table">
+              <caption class="visually-hidden" id="cap">Mails</caption>
+              <colgroup><col class="col-pick"><col><col class="col-date"><col class="col-size"><col class="col-act"></colgroup>
+              <thead>
+                <tr>
+                  <th class="col-pick"><span class="visually-hidden">Select</span></th>
+                  <th>Sender &amp; subject</th>
+                  <th>Date</th>
+                  <th class="col-size" style="text-align:end">Size</th>
+                  <th><span class="visually-hidden">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody id="rows">
+                <tr><td colspan="5" style="border:0"><div class="empty"><strong>No mails loaded</strong>Select a mailbox on the left to browse messages.</div></td></tr>
+              </tbody>
+            </table>
+          </div>
 
-        <!-- Selection + Filter Bar -->
-        <div class="mb-listbar" id="listbar">
-          <input type="checkbox" id="checkAll" aria-label="Select all visible mails">
-          <span class="count" id="count" aria-live="polite">Choose a mailbox and click Load.</span>
-          <div class="spacer"></div>
-          <input type="search" class="mb-search" id="mailSearch" placeholder="Filter by sender or subject…" aria-label="Filter loaded mails">
-          <button class="btn ghost sm" id="clearSel" type="button" hidden>Clear</button>
-          <button class="btn danger sm" id="delSel" type="button" hidden>
-            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
-            <span>Delete</span>
-          </button>
-          <button class="btn ghost sm danger-text" id="delAll" type="button" disabled>Delete all</button>
-        </div>
-
-        <!-- Scrollable Mail Table -->
-        <div class="mb-table-scroll">
-          <table class="mb-table">
-            <caption class="visually-hidden" id="cap">Mails</caption>
-            <colgroup><col class="col-pick"><col><col class="col-date"><col class="col-size"><col class="col-act"></colgroup>
-            <thead hidden>
-              <tr>
-                <th class="col-pick"><span class="visually-hidden">Select</span></th>
-                <th>Sender and subject</th>
-                <th>Date</th>
-                <th class="col-size" style="text-align:end">Size</th>
-                <th><span class="visually-hidden">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody id="rows">
-              <tr><td colspan="5" style="border:0"><div class="empty"><strong>No mails loaded</strong>Pick a mailbox and click Load.</div></td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Footer Status Bar -->
-        <div class="mb-foot">
-          <span class="mb-status" id="mbStatus" role="status"></span>
-          <span class="hint" id="mbHint"></span>
+          <div class="mb-foot">
+            <span class="mb-status" id="mbStatus" role="status"></span>
+            <span class="hint" id="mbHint"></span>
+          </div>
         </div>
       </div>
     </section>
@@ -863,27 +968,7 @@
 
   <!-- ==================== DIALOGS ==================== -->
 
-  <!-- 1. Manage All Mailboxes -->
-  <dialog id="listMailboxesDlg" class="wide" aria-labelledby="listMbTitle" closedby="any">
-    <div class="dlg-head">
-      <h2 id="listMbTitle">Manage mailboxes</h2>
-      <button class="btn primary sm" type="button" id="dlgAddMbBtn">
-        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Add mailbox
-      </button>
-      <button class="btn ghost icon-sm" type="button" id="closeListMb" aria-label="Close">
-        <svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-    </div>
-    <div class="dlg-body">
-      <div class="acc-list" id="accList"></div>
-    </div>
-    <div class="dlg-foot">
-      <span class="hint" style="margin-right:auto">Credentials stay local in <code class="mono">webapp/mailboxes.json</code> (mode 600).</span>
-      <button class="btn" type="button" id="doneListMb">Done</button>
-    </div>
-  </dialog>
-
-  <!-- 2. Add / Edit Mailbox -->
+  <!-- 1. Add / Edit Mailbox -->
   <dialog id="manageDlg" aria-labelledby="manage-title" closedby="any">
     <form id="manageForm" novalidate>
       <div class="dlg-head">
@@ -1582,8 +1667,10 @@ byId('preview').onclick = () => {
   byId('closeCliBtn').onclick = () => { el.hidden = true; renderHistory(); };
 };
 
-/* ==================== MAILBOXES ==================== */
-let accounts = [], messages = [];
+/* ==================== MAILBOXES (SIDEBAR + ZERO-JERK LIST) ==================== */
+let accounts = [], folders = [], messages = [];
+let activeAccId = '', activeFolderId = '', activeFolderName = 'INBOX', msgLimit = 200;
+let loadedKey = '';   // `${accId}::${folderId}` to distinguish refresh vs folder switch
 const picked = new Set();
 let editingId = null;
 
@@ -1618,71 +1705,164 @@ function shortDate(s){
 function fullDate(s){ const d = new Date(s); return isNaN(d) ? (s || '') : fullFmt.format(d); }
 
 const KIND = {
-  'imap-password': 'IMAP', 'imap-code': 'IMAP OAuth', 'imap-client': 'IMAP OAuth app',
-  'graph-client': 'Graph app', 'graph-code': 'Graph sign-in',
+  'imap-password': 'IMAP', 'imap-code': 'IMAP OAuth', 'imap-client': 'IMAP app',
+  'graph-client': 'Graph app', 'graph-code': 'Graph OAuth',
 };
-const selectedAccount = () => accounts.find(a => a.id === byId('account').value) || null;
-const currentMb = () => ({account: byId('account').value, folder: byId('folder').value});
-const folderName = () => byId('folder').selectedOptions[0]?.textContent || byId('folder').value;
+const selectedAccount = () => accounts.find(a => a.id === activeAccId) || null;
+const currentMb = () => ({account: activeAccId, folder: activeFolderId || activeFolderName || 'INBOX'});
 
-function syncAccountButtons(){
+function folderIcon(name){
+  const low = (name || '').toLowerCase();
+  if(low === 'inbox') return '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>';
+  if(/sent/.test(low)) return '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>';
+  if(/trash|deleted/.test(low)) return '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+  if(/draft/.test(low)) return '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+  if(/spam|junk/.test(low)) return '<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>';
+  return '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+}
+
+function renderAccounts(){
+  byId('accCount').textContent = accounts.length;
+  if(!accounts.length){
+    byId('accountList').innerHTML = `<div class="mb-folder-empty">No mailboxes yet.<br>Click <b>+ Add</b> above.</div>`;
+    return;
+  }
+  byId('accountList').innerHTML = accounts.map(a => {
+    const on = a.id === activeAccId;
+    const tag = KIND[a.protocol + '-' + a.auth] || a.protocol;
+    return `<div class="mb-acc-item ${on ? 'on' : ''}" role="option" aria-selected="${on}" tabindex="0" data-acc-id="${esc(a.id)}">
+      <div class="mb-acc-main">
+        <div class="mb-acc-row1">
+          <span class="mb-acc-dot ${a.hasPassword ? '' : 'warn'}" title="${a.hasPassword ? 'Connected' : 'Missing credentials'}"></span>
+          <span class="mb-acc-email" title="${esc(a.user)}">${esc(a.user)}</span>
+        </div>
+        <div class="mb-acc-sub">
+          <span class="mb-acc-tag">${esc(tag)}</span>
+          ${!a.canRemove ? '<span>config</span>' : ''}
+        </div>
+      </div>
+      <div class="mb-acc-acts">
+        <button type="button" class="mb-ico-btn" data-acc-act="test" data-id="${esc(a.id)}" title="Test connection" aria-label="Test ${esc(a.user)}">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        </button>
+        ${a.canEdit ? `<button type="button" class="mb-ico-btn" data-acc-act="edit" data-id="${esc(a.id)}" title="Edit mailbox" aria-label="Edit ${esc(a.user)}">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+        </button>` : ''}
+        ${a.canRemove ? `<button type="button" class="mb-ico-btn danger" data-acc-act="del" data-id="${esc(a.id)}" title="Delete mailbox" aria-label="Delete ${esc(a.user)}">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+        </button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderFolders(){
+  if(!folders.length){
+    byId('folderList').innerHTML = `<div class="mb-folder-empty">${activeAccId ? 'No folders found' : 'Select a mailbox'}</div>`;
+    return;
+  }
+  byId('folderList').innerHTML = folders.map(f => {
+    const id = f.id || f.name;
+    const on = id === activeFolderId;
+    const parts = f.name.split('/');
+    const depth = Math.min(parts.length - 1, 4);
+    const label = parts[parts.length - 1];
+    return `<button type="button" class="mb-folder-item ${on ? 'on' : ''}" role="option" aria-selected="${on}"
+      data-fid="${esc(id)}" data-fname="${esc(f.name)}" title="${esc(f.name)}" style="padding-left:${9 + depth * 14}px">
+      ${folderIcon(label)}
+      <span class="mb-folder-name">${esc(label)}</span>
+    </button>`;
+  }).join('');
+}
+
+function syncHeader(){
   const acc = selectedAccount();
-  const canModify = !!(acc && acc.canRemove);
-  byId('editMailboxBtn').disabled = !canModify;
-  byId('deleteMailboxBtn').disabled = !canModify;
-  byId('editMailboxBtn').title = canModify ? `Edit ${acc.user}` : (acc ? 'Default SMTP account comes from config.properties' : 'No mailbox selected');
-  byId('deleteMailboxBtn').title = canModify ? `Delete ${acc.user}` : (acc ? 'Default SMTP account comes from config.properties' : 'No mailbox selected');
   byId('load').disabled = !acc;
   byId('upload').disabled = !acc;
-  if(acc && acc.protocol === 'graph'){
+  if(!acc){
+    byId('mbHeadFolder').textContent = 'Mailboxes';
+    byId('mbHeadSub').textContent = 'Add a mailbox in the left sidebar to get started';
+    byId('mbHeadCount').hidden = true;
+    byId('mbHint').textContent = '';
+    return;
+  }
+  byId('mbHeadFolder').textContent = activeFolderName || 'INBOX';
+  const kind = KIND[acc.protocol + '-' + acc.auth] || acc.protocol;
+  const hostInfo = acc.protocol === 'imap' && acc.host ? ` · ${acc.host}:${acc.port}` : '';
+  byId('mbHeadSub').textContent = `${acc.user} · ${kind}${hostInfo}`;
+  byId('mbHint').textContent = `${kind}${hostInfo}`;
+  if(acc.protocol === 'graph'){
     byId('uploadLabel').textContent = 'Send .eml';
     byId('upload').title = 'Send .eml file(s) via Microsoft Graph sendMail';
   } else {
     byId('uploadLabel').textContent = 'Upload .eml';
     byId('upload').title = 'Upload .eml file(s) into this folder (IMAP APPEND)';
   }
-  byId('mbHint').textContent = acc
-    ? `${KIND[acc.protocol + '-' + acc.auth] || acc.protocol}${acc.host && acc.protocol === 'imap' ? ' · ' + acc.host + ':' + acc.port : ''}`
-    : '';
+}
+
+function renderSkeletonRows(){
+  const widths = [[32,68],[26,54],[38,62],[28,74],[34,58],[30,66]];
+  byId('rows').innerHTML = widths.map(([w1, w2]) => `
+    <tr>
+      <td class="col-pick"></td>
+      <td><div style="display:flex;flex-direction:column;gap:7px">
+        <div class="skel-bar" style="width:${w1}%"></div>
+        <div class="skel-bar" style="width:${w2}%;height:9px;opacity:.65"></div>
+      </div></td>
+      <td class="date"><div class="skel-bar" style="width:46px"></div></td>
+      <td class="size"><div class="skel-bar" style="width:38px;margin-left:auto"></div></td>
+      <td></td>
+    </tr>`).join('');
 }
 
 async function loadAccounts(keep){
   const j = await mbApi('accounts');
   accounts = j.accounts || [];
   if(!accounts.length){
-    byId('account').innerHTML = '<option value="">No mailboxes — click + Add</option>';
-    byId('folder').innerHTML = '<option value="">—</option>';
-    messages = []; picked.clear(); renderMails();
-    byId('count').textContent = 'No mailboxes configured yet.';
-    syncAccountButtons();
-    if(byId('listMailboxesDlg').open) renderManageList();
+    activeAccId = ''; folders = []; messages = []; picked.clear(); loadedKey = '';
+    renderAccounts(); renderFolders(); syncHeader(); renderMails();
+    byId('count').textContent = 'No mailboxes';
     return;
   }
-  byId('account').innerHTML = accounts.map(a =>
-    `<option value="${esc(a.id)}">${esc(a.user)} · ${esc(KIND[a.protocol + '-' + a.auth] || a.protocol)}${a.hasPassword ? '' : ' (not connected)'}</option>`
-  ).join('');
-  if(keep && accounts.some(a => a.id === keep)) byId('account').value = keep;
-  syncAccountButtons();
-  if(byId('listMailboxesDlg').open) renderManageList();
+  if(keep && accounts.some(a => a.id === keep)) activeAccId = keep;
+  else if(!accounts.some(a => a.id === activeAccId)) activeAccId = accounts[0].id;
+  renderAccounts();
+  syncHeader();
   await loadFolders();
 }
 
+let folderSeq = 0;
 async function loadFolders(){
   const acc = selectedAccount();
   if(!acc) return;
+  const seq = ++folderSeq;
+  byId('folderSpin').hidden = false;
   try{
     const j = await mbApi('folders', {account: acc.id});
-    const list = (j.folders || []).filter(f => !/\\Noselect/i.test(f.flags));
-    byId('folder').innerHTML = list.map(f =>
-      `<option value="${esc(f.id || f.name)}" ${f.name.toUpperCase() === 'INBOX' ? 'selected' : ''}>${esc(f.name)}</option>`
-    ).join('') || '<option value="INBOX">INBOX</option>';
+    if(seq !== folderSeq) return;
+    folders = (j.folders || []).filter(f => !/\\Noselect/i.test(f.flags));
+    const inbox = folders.find(f => f.name.toUpperCase() === 'INBOX') || folders[0];
+    if(inbox){
+      activeFolderId = inbox.id || inbox.name;
+      activeFolderName = inbox.name;
+    } else {
+      activeFolderId = 'INBOX';
+      activeFolderName = 'INBOX';
+    }
+    renderFolders();
+    syncHeader();
   }catch(e){
+    if(seq !== folderSeq) return;
     mbStatus(e.message, 'err');
-    byId('folder').innerHTML = '<option value="INBOX">INBOX</option>';
+    folders = [{id:'INBOX', name:'INBOX', flags:''}];
+    activeFolderId = 'INBOX'; activeFolderName = 'INBOX';
+    renderFolders();
+    syncHeader();
+  }finally{
+    if(seq === folderSeq) byId('folderSpin').hidden = true;
   }
 }
 
-/* Filtered messages helper */
 function visibleMessages(){
   const q = (byId('mailSearch').value || '').trim().toLowerCase();
   if(!q) return messages.map((m, i) => ({m, i}));
@@ -1698,30 +1878,57 @@ async function loadMails(){
   const acc = selectedAccount();
   if(!acc) return;
   const seq = ++loadSeq;
-  byId('load').disabled = true; mbStatus('');
-  byId('count').textContent = 'Loading…';
+  const key = `${acc.id}::${activeFolderId}`;
+  const isSwitch = key !== loadedKey;
+
+  byId('mbProgress').classList.add('on');
+  byId('loadIco').classList.add('spin-ico');
+  byId('load').disabled = true;
+  mbStatus('');
+  if(isSwitch){
+    picked.clear();
+    syncSelection();
+    renderSkeletonRows();
+    byId('count').textContent = 'Loading…';
+  } else {
+    byId('mbTableScroll').classList.add('refreshing');
+  }
+
   try{
-    const j = await mbApi('list', {...currentMb(), limit: +byId('limit').value});
+    const j = await mbApi('list', {...currentMb(), limit: msgLimit});
     if(seq !== loadSeq) return;
-    messages = j.messages || []; picked.clear();
+    loadedKey = key;
+    messages = j.messages || [];
+    picked.clear();
     byId('cap').textContent = `Mails in ${j.folder} of ${acc.user}`;
-    byId('count').textContent = j.total === 0 ? `${j.folder} is empty`
-      : j.shown < j.total ? `Last ${j.shown} of ${j.total} mails` : `${j.total} mail${j.total === 1 ? '' : 's'}`;
+    const totalBadge = byId('mbHeadCount');
+    totalBadge.hidden = false;
+    totalBadge.textContent = j.shown < j.total ? `${j.shown} / ${j.total}` : String(j.total);
+    byId('count').textContent = j.total === 0 ? 'Empty folder'
+      : j.shown < j.total ? `Showing ${j.shown} of ${j.total}` : `${j.total} mail${j.total === 1 ? '' : 's'}`;
     renderMails();
   }catch(e){
-    if(seq === loadSeq){ mbStatus(e.message, 'err'); byId('count').textContent = 'Could not load mails.'; }
+    if(seq === loadSeq){
+      mbStatus(e.message, 'err');
+      if(isSwitch){ messages = []; renderMails(); }
+      byId('count').textContent = 'Could not load';
+    }
   }finally{
-    if(seq === loadSeq) syncAccountButtons();
+    if(seq === loadSeq){
+      byId('mbProgress').classList.remove('on');
+      byId('loadIco').classList.remove('spin-ico');
+      byId('mbTableScroll').classList.remove('refreshing');
+      syncHeader();
+    }
   }
 }
 
 function renderMails(){
   const vis = visibleMessages();
-  document.querySelector('#view-mailbox thead').hidden = !vis.length;
   if(!messages.length){
-    byId('rows').innerHTML = `<tr><td colspan="5" style="border:0"><div class="empty"><strong>No mails</strong>${accounts.length ? 'This folder has no mails (or click Load).' : 'Click "+ Add" above to connect your first mailbox.'}</div></td></tr>`;
+    byId('rows').innerHTML = `<tr><td colspan="5" style="border:0"><div class="empty"><strong>No mails in ${esc(activeFolderName || 'this folder')}</strong>${accounts.length ? 'This folder is currently empty.' : 'Click "+ Add" on the left to connect a mailbox.'}</div></td></tr>`;
   } else if(!vis.length){
-    byId('rows').innerHTML = `<tr><td colspan="5" style="border:0"><div class="empty"><strong>No matching mails</strong>Try clearing the search filter.</div></td></tr>`;
+    byId('rows').innerHTML = `<tr><td colspan="5" style="border:0"><div class="empty"><strong>No matching mails</strong>Clear the search box to see all ${messages.length} loaded mails.</div></td></tr>`;
   } else {
     byId('rows').innerHTML = vis.map(({m, i}) => `
       <tr class="${m.seen === false ? 'unread' : ''} ${picked.has(m.uid) ? 'picked' : ''}">
@@ -1752,14 +1959,16 @@ function syncSelection(){
   byId('delSel').querySelector('span').textContent = `Delete ${n}`;
   byId('delAll').disabled = !messages.length;
   byId('delAll').hidden = n > 0;
+  if(n > 0) byId('count').textContent = `${n} selected`;
+  else if(messages.length) byId('count').textContent = `${vis.length}${vis.length !== messages.length ? ' of ' + messages.length : ''} mail${messages.length === 1 ? '' : 's'}`;
 }
 
 /* Delete mails */
 function confirmDeleteMails(count){
-  const d = byId('confirm'), acc = selectedAccount(), folder = folderName();
+  const d = byId('confirm'), acc = selectedAccount();
   byId('confirm-title').textContent = count === 1 ? 'Delete 1 mail?' : `Delete ${count} mails?`;
-  byId('confirm-text').textContent = `From ${folder} of ${acc ? acc.user : ''}.`;
-  const inTrash = /trash|deleted/i.test(folder);
+  byId('confirm-text').textContent = `From ${activeFolderName} of ${acc ? acc.user : ''}.`;
+  const inTrash = /trash|deleted/i.test(activeFolderName);
   d.querySelector('input[value=trash]').closest('.choice').hidden = inTrash;
   d.querySelector(inTrash ? 'input[value=permanent]' : 'input[value=trash]').checked = true;
   d.returnValue = '';
@@ -1794,7 +2003,7 @@ function showDetails(i){
   d.addEventListener('close', () => { const v = d.returnValue; d.returnValue = ''; if(v === 'delete') delMails([m.uid]); }, {once: true});
 }
 
-/* ==================== MANAGE / ADD / EDIT / TEST / DELETE MAILBOXES ==================== */
+/* ==================== ADD / EDIT / TEST / DELETE MAILBOXES ==================== */
 const HINTS = {
   'graph-client': 'App-only Microsoft Graph access. Needs Mail.ReadWrite application permission with admin consent in Entra ID.',
   'graph-code': 'Browser sign-in as a user. Needs delegated Mail.ReadWrite (+ Mail.ReadWrite.Shared) and the redirect URI below.',
@@ -1814,9 +2023,9 @@ function updateManageForm(){
     el.hidden = auth === 'password' || el.dataset.provider !== provider;
   byId('connHint').textContent = HINTS[conn] || '';
   const editing = !!editingId;
-  byId('secretLabel').textContent = auth === 'code'
-    ? (editing ? 'Client secret (leave blank to keep saved)' : 'Client secret (only for confidential web apps)')
-    : (editing ? 'Client secret (leave blank to keep saved)' : 'Client secret');
+  byId('secretLabel').textContent = editing
+    ? 'Client secret (leave blank to keep saved)'
+    : (auth === 'code' ? 'Client secret (only for confidential web apps)' : 'Client secret');
   byId('passLabel').textContent = editing ? 'Password or app password (leave blank to keep saved)' : 'Password or app password';
   byId('manageSubmit').textContent = auth === 'code' ? (editing ? 'Re-authenticate' : 'Sign in') : (editing ? 'Save changes' : 'Save mailbox');
   byId('newUser').placeholder = protocol === 'graph' || (provider === 'microsoft' && auth !== 'password') ? 'name@contoso.onmicrosoft.com' : 'name@zoho.com';
@@ -1858,7 +2067,7 @@ function openMailboxEditor(acc = null){
 async function confirmAndDeleteMailbox(acc){
   if(!acc || !acc.canRemove) return;
   const d = byId('confirmMailboxDel');
-  byId('confirmMbTitle').textContent = `Delete mailbox?`;
+  byId('confirmMbTitle').textContent = 'Delete mailbox?';
   byId('confirmMbText').textContent = `Remove ${acc.user} (${KIND[acc.protocol + '-' + acc.auth] || acc.protocol}) from SMTP Mailer?`;
   d.returnValue = '';
   d.showModal();
@@ -1870,79 +2079,80 @@ async function confirmAndDeleteMailbox(acc){
     await mbApi('remove', {id: acc.id});
     if(byId('manageDlg').open) byId('manageDlg').close();
     mbStatus(`Removed mailbox ${acc.user}. Emails on the server were not touched.`, 'ok');
-    const wasSelected = byId('account').value === acc.id;
-    await loadAccounts(wasSelected ? null : byId('account').value);
+    const wasSelected = activeAccId === acc.id;
+    await loadAccounts(wasSelected ? null : activeAccId);
     if(wasSelected){
+      loadedKey = '';
       messages = []; picked.clear(); renderMails();
       if(accounts.length) await loadMails();
     }
   }catch(e){ mbStatus(e.message, 'err'); }
 }
 
-function renderManageList(){
-  const curId = byId('account').value;
-  if(!accounts.length){
-    byId('accList').innerHTML = `<div class="empty" style="padding:28px 12px"><strong>No mailboxes yet</strong>Click "+ Add mailbox" to connect an IMAP or Microsoft Graph mailbox.</div>`;
-    return;
+async function testMailbox(acc){
+  mbStatus(`Testing connection to ${acc.user}…`);
+  try{
+    const j = await mbApi('test', {account: acc.id});
+    mbStatus(`${acc.user}: ${j.note || 'Connection OK.'}`, 'ok');
+  }catch(err){
+    mbStatus(`${acc.user}: ${err.message}`, 'err');
   }
-  byId('accList').innerHTML = accounts.map(a => `
-    <div class="acc-card ${a.id === curId ? 'active' : ''}" data-acc="${esc(a.id)}">
-      <div class="acc-info">
-        <div class="acc-email">${esc(a.user)}</div>
-        <div class="acc-meta">
-          <span class="badge accent">${esc(KIND[a.protocol + '-' + a.auth] || a.protocol)}</span>
-          ${a.hasPassword ? '<span class="badge good">Connected</span>' : '<span class="badge warn">Needs credentials</span>'}
-          ${a.protocol === 'imap' ? `<span class="mono">${esc(a.host)}:${esc(a.port)}</span>` : ''}
-          ${!a.canRemove ? '<span class="badge">config.properties</span>' : ''}
-        </div>
-        <div class="acc-test-msg" data-test-msg="${esc(a.id)}"></div>
-      </div>
-      <div class="acc-actions">
-        <button type="button" class="btn xs" data-act="use" data-id="${esc(a.id)}">Open</button>
-        <button type="button" class="btn xs" data-act="test" data-id="${esc(a.id)}">Test</button>
-        ${a.canEdit ? `<button type="button" class="btn xs" data-act="edit" data-id="${esc(a.id)}">Edit</button>` : ''}
-        ${a.canRemove ? `<button type="button" class="btn xs danger-text" data-act="del" data-id="${esc(a.id)}">Delete</button>` : ''}
-      </div>
-    </div>`).join('');
 }
 
-byId('manageAllBtn').onclick = () => { renderManageList(); byId('listMailboxesDlg').showModal(); };
-byId('closeListMb').onclick = () => byId('listMailboxesDlg').close();
-byId('doneListMb').onclick = () => byId('listMailboxesDlg').close();
-byId('dlgAddMbBtn').onclick = () => { byId('listMailboxesDlg').close(); openMailboxEditor(null); };
-
-byId('accList').addEventListener('click', async e => {
-  const btn = e.target.closest('[data-act]'); if(!btn) return;
-  const acc = accounts.find(a => a.id === btn.dataset.id); if(!acc) return;
-  const act = btn.dataset.act;
-  if(act === 'use'){
-    byId('account').value = acc.id;
-    syncAccountButtons();
-    byId('listMailboxesDlg').close();
-    await loadFolders();
-    await loadMails();
-  } else if(act === 'edit'){
-    byId('listMailboxesDlg').close();
-    openMailboxEditor(acc);
-  } else if(act === 'del'){
-    await confirmAndDeleteMailbox(acc);
-  } else if(act === 'test'){
-    const msg = byId('accList').querySelector(`[data-test-msg="${CSS.escape(acc.id)}"]`);
-    btn.disabled = true; btn.textContent = 'Testing…';
-    if(msg){ msg.textContent = ''; msg.className = 'acc-test-msg'; }
-    try{
-      const j = await mbApi('test', {account: acc.id});
-      if(msg){ msg.textContent = j.note || 'Connected.'; msg.className = 'acc-test-msg ok'; }
-    }catch(err){
-      if(msg){ msg.textContent = err.message; msg.className = 'acc-test-msg err'; }
-    }finally{ btn.disabled = false; btn.textContent = 'Test'; }
+/* Sidebar click events */
+byId('accountList').addEventListener('click', async e => {
+  const actBtn = e.target.closest('[data-acc-act]');
+  if(actBtn){
+    e.stopPropagation();
+    const acc = accounts.find(a => a.id === actBtn.dataset.id); if(!acc) return;
+    if(actBtn.dataset.accAct === 'test') return testMailbox(acc);
+    if(actBtn.dataset.accAct === 'edit') return openMailboxEditor(acc);
+    if(actBtn.dataset.accAct === 'del') return confirmAndDeleteMailbox(acc);
+    return;
   }
+  const item = e.target.closest('[data-acc-id]'); if(!item) return;
+  const id = item.dataset.accId;
+  if(id === activeAccId) return;
+  activeAccId = id;
+  byId('mailSearch').value = '';
+  renderAccounts();
+  syncHeader();
+  renderSkeletonRows();
+  byId('count').textContent = 'Loading…';
+  await loadFolders();
+  await loadMails();
 });
 
+byId('accountList').addEventListener('keydown', e => {
+  if(e.key !== 'Enter' && e.key !== ' ') return;
+  const item = e.target.closest('[data-acc-id]');
+  if(item && e.target === item){ e.preventDefault(); item.click(); }
+});
+
+byId('folderList').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-fid]'); if(!btn) return;
+  activeFolderId = btn.dataset.fid;
+  activeFolderName = btn.dataset.fname;
+  byId('mailSearch').value = '';
+  renderFolders();
+  syncHeader();
+  await loadMails();
+});
+
+byId('refreshFoldersBtn').onclick = () => loadFolders();
 byId('addMailboxBtn').onclick = () => openMailboxEditor(null);
-byId('editMailboxBtn').onclick = () => { const a = selectedAccount(); if(a && a.canEdit) openMailboxEditor(a); };
-byId('deleteMailboxBtn').onclick = () => { const a = selectedAccount(); if(a && a.canRemove) confirmAndDeleteMailbox(a); };
 byId('deleteInEditBtn').onclick = () => { const a = accounts.find(x => x.id === editingId); if(a) confirmAndDeleteMailbox(a); };
+
+/* Limit segmented control (replaces native <select>) */
+document.querySelectorAll('#limitSeg button').forEach(btn => {
+  btn.onclick = () => {
+    const val = +btn.dataset.limit;
+    if(val === msgLimit) return;
+    msgLimit = val;
+    document.querySelectorAll('#limitSeg button').forEach(b => b.classList.toggle('on', +b.dataset.limit === val));
+    if(selectedAccount()) loadMails();
+  };
+});
 
 byId('conn').onchange = () => { updateManageForm(); if(!editingId) defaultHost(); };
 byId('provider').onchange = () => { updateManageForm(); if(!editingId) defaultHost(); };
@@ -1981,6 +2191,7 @@ byId('manageForm').onsubmit = async e => {
     const j = await mbApi('save', f);
     byId('manageDlg').close();
     mbStatus(`Mailbox ${f.user} saved. Loading folders…`, 'ok');
+    loadedKey = '';
     await loadAccounts(j.id);
     await loadMails();
   }catch(err){ byId('manageErr').textContent = err.message; }
@@ -1996,6 +2207,7 @@ try{
     }
     if(byId('manageDlg').open) byId('manageDlg').close();
     mbStatus(data.message, 'ok');
+    loadedKey = '';
     await loadAccounts(data.id);
     await loadMails();
   };
@@ -2042,7 +2254,7 @@ byId('graphSendForm').onsubmit = async e => {
   const btn = byId('graphSubmit'); btn.disabled = true; btn.textContent = 'Sending…';
   try{
     const emls = await Promise.all(files.map(toB64));
-    const j = await mbApi('send-mime', {account: byId('account').value, to, emls});
+    const j = await mbApi('send-mime', {account: activeAccId, to, emls});
     byId('graphSendDlg').close();
     mbStatus(j.note || `Sent ${j.count} mail(s).`, 'ok');
   }catch(err){ byId('graphErr').textContent = err.message; }
@@ -2051,14 +2263,6 @@ byId('graphSendForm').onsubmit = async e => {
 
 /* Mailbox table events */
 byId('load').onclick = loadMails;
-byId('account').onchange = async () => {
-  syncAccountButtons();
-  messages = []; picked.clear(); renderMails();
-  byId('count').textContent = 'Loading folders…';
-  await loadFolders();
-  byId('count').textContent = 'Click Load to fetch mails.';
-};
-byId('folder').onchange = loadMails;
 byId('mailSearch').addEventListener('input', renderMails);
 byId('rows').addEventListener('change', e => {
   if(!e.target.classList.contains('pick')) return;

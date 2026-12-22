@@ -30,9 +30,23 @@ from pathlib import Path
 import imap_mailbox as mailbox_api
 import py_smtp
 
-ROOT = Path(__file__).resolve().parent.parent          # the smtp-mailer project
-WEBAPP = Path(__file__).resolve().parent
-DATA_DIR = Path(os.environ["SMTP_MAILER_DATA_DIR"]) if os.environ.get("SMTP_MAILER_DATA_DIR") else None
+FROZEN = getattr(sys, "frozen", False)
+if FROZEN:
+    _MEI = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    WEBAPP = (_MEI / "webapp") if (_MEI / "webapp" / "index.html").exists() else _MEI
+    ROOT = Path.cwd()
+    _EXE_DIR = Path(sys.executable).resolve().parent
+    if os.environ.get("SMTP_MAILER_DATA_DIR"):
+        DATA_DIR = Path(os.environ["SMTP_MAILER_DATA_DIR"])
+    elif (_EXE_DIR / "config.properties").exists() or (_EXE_DIR / "mailboxes.json").exists():
+        DATA_DIR = _EXE_DIR
+    else:
+        DATA_DIR = Path.home() / ".smtp-mailer"
+else:
+    ROOT = Path(__file__).resolve().parent.parent          # the smtp-mailer project
+    WEBAPP = Path(__file__).resolve().parent
+    DATA_DIR = Path(os.environ["SMTP_MAILER_DATA_DIR"]) if os.environ.get("SMTP_MAILER_DATA_DIR") else None
+
 CONFIG_FILE = (DATA_DIR / "config.properties") if DATA_DIR else (ROOT / "config.properties")
 MESSAGE_FILE = (DATA_DIR / "message.properties") if DATA_DIR else (ROOT / "message.properties")
 BUNDLED_JAR = WEBAPP / "lib" / "smtp-mailer.jar"   # self-contained; shipped with the app
@@ -65,8 +79,9 @@ def java_bin() -> str | None:
         ]
     for b in roots:
         if b.is_dir():
-            for j in b.rglob(f"bin/{exe}"):
-                return str(j)
+            for pat in (f"*/bin/{exe}", f"*/Contents/Home/bin/{exe}"):
+                for j in b.glob(pat):
+                    return str(j)
     return None
 
 
@@ -75,6 +90,8 @@ def has_build() -> bool:
 
 
 def can_run_java() -> bool:
+    if FROZEN:
+        return bool(java_bin() and BUNDLED_JAR.exists())
     return bool(java_bin() and has_build())
 
 
@@ -134,7 +151,7 @@ def defaults() -> dict:
         "hasSecret": has_secret,
         "runtime": {
             "engine": "java" if can_run_java() else "python",
-            "hasJava": bool(java_bin()),
+            "hasJava": False if FROZEN else bool(java_bin()),
             "hasBuild": has_build(),
             "platform": platform.system(),
         },
@@ -466,26 +483,53 @@ class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
 
+def _already_running(host: str, port: int) -> bool:
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://{host}:{port}/api/defaults", timeout=1.5) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
 def main():
-    ap = argparse.ArgumentParser()
+    global DATA_DIR, CONFIG_FILE, MESSAGE_FILE
+    ap = argparse.ArgumentParser(description="SMTP Mailer local web UI")
     ap.add_argument("--port", type=int, default=6570)
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--open", action="store_true", help="Open the UI in the default browser")
+    ap.add_argument("--open", dest="open_browser", action="store_true", default=FROZEN,
+                    help="Open the UI in the default browser (default for standalone binary)")
+    ap.add_argument("--no-open", dest="open_browser", action="store_false",
+                    help="Do not automatically open the browser")
+    ap.add_argument("--data-dir", default=None,
+                    help="Directory for config.properties and mailboxes.json")
     args = ap.parse_args()
+
+    if args.data_dir:
+        DATA_DIR = Path(args.data_dir).expanduser().resolve()
+        CONFIG_FILE = DATA_DIR / "config.properties"
+        MESSAGE_FILE = DATA_DIR / "message.properties"
+        mailbox_api.set_store(DATA_DIR / "mailboxes.json")
+
+    url = f"http://{args.host}:{args.port}/"
     try:
         httpd = Server((args.host, args.port), Handler)
     except OSError as e:
-        print(f"Cannot bind to http://{args.host}:{args.port}/ ({e}). Is SMTP Mailer already running?", file=sys.stderr)
+        if args.open_browser and _already_running(args.host, args.port):
+            print(f"SMTP Mailer is already running at {url} — opening browser.")
+            webbrowser.open(url)
+            return
+        print(f"Cannot bind to {url} ({e}). Is SMTP Mailer already running?", file=sys.stderr)
         sys.exit(1)
+
     with httpd:
-        url = f"http://{args.host}:{args.port}/"
-        engine = "bundled jar" if (java_bin() and BUNDLED_JAR.exists()) else ("target build" if can_run_java() else "built-in Python SMTP (no JDK required)")
-        print(f"SMTP Mailer web UI  ->  {url}")
-        print(f"Project: {ROOT}")
-        print(f"Engine:  {engine}")
-        if java_bin():
-            print(f"Java:    {java_bin()}")
-        if args.open:
+        engine = "bundled jar" if (java_bin() and BUNDLED_JAR.exists()) else ("target build" if can_run_java() else "built-in Python SMTP (standalone)")
+        print(f"SMTP Mailer web UI  ->  {url}", flush=True)
+        print(f"Data:    {CONFIG_FILE.parent}", flush=True)
+        print(f"Engine:  {engine}", flush=True)
+        if not FROZEN and java_bin():
+            print(f"Java:    {java_bin()}", flush=True)
+        if args.open_browser:
             threading.Timer(0.4, lambda: webbrowser.open(url)).start()
         try:
             httpd.serve_forever()

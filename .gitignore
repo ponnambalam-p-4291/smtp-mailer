@@ -1,5 +1,9 @@
 # Build output & caches
 target/
+build/
+dist/
+.venv/
+*.spec
 dependency-reduced-pom.xml
 webapp/__pycache__/
 webapp/logs/

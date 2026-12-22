@@ -42,9 +42,28 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import sys
+
 WEBAPP = Path(__file__).resolve().parent
-_DATA_DIR = Path(os.environ["SMTP_MAILER_DATA_DIR"]) if os.environ.get("SMTP_MAILER_DATA_DIR") else None
-STORE = (_DATA_DIR / "mailboxes.json") if _DATA_DIR else (WEBAPP / "mailboxes.json")
+
+
+def _default_store() -> Path:
+    if os.environ.get("SMTP_MAILER_DATA_DIR"):
+        return Path(os.environ["SMTP_MAILER_DATA_DIR"]) / "mailboxes.json"
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        if (exe_dir / "config.properties").exists() or (exe_dir / "mailboxes.json").exists():
+            return exe_dir / "mailboxes.json"
+        return Path.home() / ".smtp-mailer" / "mailboxes.json"
+    return WEBAPP / "mailboxes.json"
+
+
+STORE = _default_store()
+
+
+def set_store(path: Path) -> None:
+    global STORE
+    STORE = Path(path)
 DEFAULT_HOST = "imap.zoho.com"
 DEFAULT_PORT = 993
 SUBJECT_MAX = 300          # characters shown in the list (subjects can be 200 KB)
