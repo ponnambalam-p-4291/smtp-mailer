@@ -22,7 +22,7 @@ jobs:
             label: Windows x64
             name: smtp-mailer-windows-x64
             ext: .exe
-          - os: macos-14
+          - os: macos-latest
             label: macOS arm64
             name: smtp-mailer-macos-arm64
             ext: ''
