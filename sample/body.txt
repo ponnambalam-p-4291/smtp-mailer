@@ -1,0 +1,8 @@
+Hello,
+
+This is a plain-text message body read from a file and sent over SMTP.
+
+@@REQUESTER=Guest@@
+
+Regards,
+The Mail Tools

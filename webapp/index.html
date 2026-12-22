@@ -1,0 +1,2099 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>
+  try{ const s=localStorage.getItem('color-scheme');
+    if(s==='light'||s==='dark') document.querySelector('meta[name="color-scheme"]').content=s; }catch(e){}
+</script>
+<title>SMTP Mailer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234f46e5'/%3E%3Cpath d='M5 8l7 5 7-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='5' y='6.5' width='14' height='11' rx='2' fill='none' stroke='white' stroke-width='1.8'/%3E%3C/svg%3E">
+<style>
+  :root{
+    color-scheme:light dark;
+    --bg:light-dark(#f3f5f9,#0b0e14);
+    --surface:light-dark(#ffffff,#121722);
+    --surface-2:light-dark(#f4f6fb,#181f2e);
+    --surface-3:light-dark(#e9edf5,#222b3e);
+    --text:light-dark(#0f172a,#edf1f8);
+    --muted:light-dark(#475569,#9aa7bd);
+    --faint:light-dark(#64748b,#7a879e);
+    --border:light-dark(#e2e7f0,#232d40);
+    --border-strong:light-dark(#c5cedd,#38455e);
+    --accent:light-dark(#4f46e5,#818cf8);
+    --accent-hover:light-dark(#4338ca,#6366f1);
+    --on-accent:light-dark(#ffffff,#0b0e14);
+    --accent-soft:light-dark(#eef2ff,#1e2348);
+    --accent-line:light-dark(#c7d2fe,#383e7c);
+    --good:light-dark(#15803d,#4ade80);
+    --good-soft:light-dark(#e8f7ee,#102a1d);
+    --warn:light-dark(#b45309,#fbbf24);
+    --warn-soft:light-dark(#fef5e7,#2c2110);
+    --bad:light-dark(#be123c,#fb7185);
+    --bad-soft:light-dark(#feecef,#2e131b);
+    --shadow-xs:0 1px 2px rgb(15 23 42 / .05);
+    --shadow-sm:0 1px 3px rgb(15 23 42 / .06), 0 1px 2px rgb(15 23 42 / .04);
+    --shadow-lg:0 22px 54px -14px rgb(15 23 42 / .32);
+    --radius:13px; --radius-sm:9px; --radius-xs:6px;
+    --topbar-h:54px;
+    --font-sans:ui-sans-serif,system-ui,-apple-system,"SF Pro Text","Segoe UI",Inter,Roboto,sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Monaco,Consolas,monospace;
+    accent-color:var(--accent);
+  }
+  @media (prefers-color-scheme: dark){:root{
+    --shadow-xs:0 1px 2px rgb(0 0 0 / .35);
+    --shadow-sm:0 2px 6px rgb(0 0 0 / .35);
+    --shadow-lg:0 24px 60px -10px rgb(0 0 0 / .65);
+  }}
+  :root:has(> head > meta[name="color-scheme"][content="light"]){color-scheme:light}
+  :root:has(> head > meta[name="color-scheme"][content="dark"]){color-scheme:dark}
+
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  .visually-hidden{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+  body{
+    margin:0;background:var(--bg);color:var(--text);font-family:var(--font-sans);
+    font-size:13.5px;line-height:1.45;-webkit-font-smoothing:antialiased;
+    min-height:100dvh;display:flex;flex-direction:column;
+  }
+  @media (min-width:960px){
+    body{height:100dvh;overflow:hidden}
+  }
+  .mono{font-family:var(--font-mono)}
+  svg.ico{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.95;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  svg.ico-sm{width:13.5px;height:13.5px}
+
+  /* ==================== TOP BAR ==================== */
+  .topbar{
+    flex:0 0 var(--topbar-h);height:var(--topbar-h);z-index:30;
+    background:color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--border);
+    position:sticky;top:0;
+  }
+  .topbar-inner{
+    max-width:1360px;height:100%;margin-inline:auto;padding-inline:18px;
+    display:flex;align-items:center;gap:12px;
+  }
+  .brand{display:flex;align-items:center;gap:9px;font-weight:720;font-size:14.5px;letter-spacing:-.015em;color:var(--text);text-decoration:none;white-space:nowrap}
+  .brand-mark{width:28px;height:28px;border-radius:8px;background:var(--accent);color:var(--on-accent);
+    display:grid;place-items:center;box-shadow:0 2px 6px color-mix(in srgb, var(--accent) 30%, transparent)}
+  .nav-tabs{display:flex;gap:3px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:3px}
+  .nav-tabs a{
+    white-space:nowrap;padding:5px 12px;border-radius:7px;color:var(--muted);
+    text-decoration:none;font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:6px;
+    transition:background .12s,color .12s;
+  }
+  .nav-tabs a:hover{color:var(--text)}
+  .nav-tabs a.on{background:var(--surface);color:var(--accent);box-shadow:var(--shadow-xs)}
+  .spacer{flex:1}
+  .status-pill{
+    display:inline-flex;align-items:center;gap:7px;font-family:var(--font-mono);font-size:11.5px;font-weight:600;
+    color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:4px 10px;border-radius:999px;
+    white-space:nowrap;
+  }
+  .status-dot{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px var(--good-soft)}
+  .status-dot.warn{background:var(--warn);box-shadow:0 0 0 3px var(--warn-soft)}
+  .status-dot.bad{background:var(--bad);box-shadow:0 0 0 3px var(--bad-soft)}
+  .topbar-actions{display:flex;align-items:center;gap:6px}
+  @media (max-width:680px){.status-pill{display:none}}
+
+  /* theme toggle */
+  .theme-to-dark{display:inline-flex} .theme-to-light{display:none}
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-to-dark{display:none}
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-to-light{display:inline-flex}
+  @media (prefers-color-scheme: dark){
+    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-to-dark{display:none}
+    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-to-light{display:inline-flex}
+  }
+
+  /* ==================== BUTTONS & INPUTS ==================== */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    border:1px solid var(--border-strong);background:var(--surface);color:var(--text);
+    font:inherit;font-weight:600;font-size:12.5px;padding:0 12px;min-height:34px;
+    border-radius:var(--radius-sm);cursor:pointer;white-space:nowrap;
+    transition:background .12s,border-color .12s,color .12s,transform .06s;
+  }
+  .btn:hover:not(:disabled){background:var(--surface-2)}
+  .btn:active:not(:disabled){transform:translateY(1px)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);
+    box-shadow:0 2px 8px color-mix(in srgb, var(--accent) 28%, transparent)}
+  .btn.primary:hover:not(:disabled){background:var(--accent-hover);border-color:var(--accent-hover)}
+  .btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+  .btn.danger:hover:not(:disabled){filter:brightness(.93)}
+  .btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+  .btn.ghost:hover:not(:disabled){background:var(--surface-2);color:var(--text)}
+  .btn.danger-text:hover:not(:disabled){color:var(--bad);background:var(--bad-soft);border-color:transparent}
+  .btn.sm{min-height:28px;padding:0 9px;font-size:12px;border-radius:7px}
+  .btn.xs{min-height:24px;padding:0 8px;font-size:11.5px;border-radius:6px}
+  .btn.icon-only{width:32px;height:32px;min-height:32px;padding:0}
+  .btn.icon-sm{width:28px;height:28px;min-height:28px;padding:0;border-radius:7px}
+  .kbd{
+    font-family:var(--font-mono);font-size:10.5px;font-weight:600;opacity:.82;
+    padding:1px 5px;border-radius:4px;background:color-mix(in srgb, currentColor 16%, transparent);
+  }
+
+  .badge{
+    display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:650;
+    color:var(--muted);background:var(--surface-2);border:1px solid var(--border);
+    padding:1px 7px;border-radius:999px;white-space:nowrap;
+  }
+  .badge.accent{color:var(--accent);background:var(--accent-soft);border-color:var(--accent-line)}
+  .badge.good{color:var(--good);background:var(--good-soft);border-color:color-mix(in srgb, var(--good) 28%, transparent)}
+  .badge.warn{color:var(--warn);background:var(--warn-soft);border-color:color-mix(in srgb, var(--warn) 30%, transparent)}
+  .badge.bad{color:var(--bad);background:var(--bad-soft);border-color:color-mix(in srgb, var(--bad) 28%, transparent)}
+
+  input[type=text],input[type=number],input[type=password],input[type=email],input[type=search],textarea,select{
+    width:100%;min-height:34px;padding:6px 10px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);
+    background:var(--surface);color:var(--text);font:inherit;font-size:13px;line-height:1.4;
+    transition:border-color .12s,box-shadow .12s;
+  }
+  input:hover:not(:disabled),textarea:hover:not(:disabled),select:hover:not(:disabled){
+    border-color:color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+  }
+  input:focus-visible,textarea:focus-visible,select:focus-visible{
+    outline:none;border-color:var(--accent);
+    box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  input:disabled,textarea:disabled,select:disabled{opacity:.52;cursor:not-allowed;background:var(--surface-2)}
+  input::placeholder,textarea::placeholder{color:var(--faint);opacity:.85}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  .seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:2px;gap:2px}
+  .seg.full{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .seg button{border:0;background:transparent;color:var(--muted);font:inherit;font-weight:600;font-size:12px;
+    padding:4px 10px;border-radius:6px;cursor:pointer;white-space:nowrap}
+  .seg button:hover:not(.on){color:var(--text)}
+  .seg button.on{background:var(--surface);color:var(--accent);box-shadow:var(--shadow-xs)}
+
+  .check-row{display:inline-flex;align-items:center;gap:8px;padding:5px 7px;border-radius:var(--radius-xs);cursor:pointer;font-size:12.5px;font-weight:550;margin-inline:-7px}
+  .check-row:hover{background:var(--surface-2)}
+  .check-row input{width:15px;height:15px;margin:0;accent-color:var(--accent);cursor:pointer;flex:none}
+  .check-row .desc{color:var(--faint);font-size:11.5px;font-weight:450}
+
+  /* ==================== MAIN SHELL ==================== */
+  .views{
+    flex:1;min-height:0;width:100%;max-width:1360px;margin-inline:auto;
+    padding:14px 18px 16px;display:flex;flex-direction:column;
+  }
+  .view{flex:1;min-height:0;display:flex;flex-direction:column}
+
+  /* ==================== COMPOSE WORKBENCH (ZERO SCROLL) ==================== */
+  .workbench{
+    flex:1;min-height:0;
+    display:grid;grid-template-columns:minmax(0,1.38fr) minmax(350px,0.92fr);
+    gap:14px;
+  }
+  @media (max-width:959px){
+    .workbench{grid-template-columns:1fr;height:auto}
+  }
+
+  .panel{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    box-shadow:var(--shadow-xs);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;
+  }
+
+  /* Compact SMTP server strip */
+  .server-strip{
+    display:flex;align-items:center;gap:10px;padding:9px 14px;
+    background:var(--surface-2);border-bottom:1px solid var(--border);
+    font-size:12.5px;flex:none;
+  }
+  .server-strip-main{
+    display:flex;align-items:center;gap:8px;min-width:0;flex:1;
+    cursor:pointer;border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;
+  }
+  .server-strip-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+  .server-strip-text strong{color:var(--text);font-weight:650;font-family:var(--font-mono);font-size:12px}
+
+  /* Sub-tab bar */
+  .subtabs{
+    display:flex;align-items:center;gap:4px;padding:8px 14px;
+    border-bottom:1px solid var(--border);background:var(--surface);flex:none;flex-wrap:wrap;
+  }
+  .subtab{
+    display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:7px;
+    border:1px solid transparent;background:transparent;color:var(--muted);
+    font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;
+  }
+  .subtab:hover{background:var(--surface-2);color:var(--text)}
+  .subtab.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line)}
+  .subtab .dot{width:6px;height:6px;border-radius:50%;background:var(--warn)}
+  .subtab .cnt{font-size:10.5px;padding:0 5px;border-radius:99px;background:var(--surface-3);color:var(--text)}
+  .subtab.on .cnt{background:color-mix(in srgb, var(--accent) 18%, transparent);color:var(--accent)}
+
+  /* Tab panes inside composer */
+  .tab-body{flex:1;min-height:0;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:11px}
+  .tab-body.compose-pane{overflow:auto}
+  @media (min-width:960px){
+    .tab-body.compose-pane{overflow:hidden}
+  }
+
+  .field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .field-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .field-head-left{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
+  .field label,.field-label{font-size:12px;font-weight:650;color:var(--muted)}
+  .hint{font-size:11.5px;color:var(--faint);font-weight:450}
+  .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .row3{display:grid;grid-template-columns:1.5fr .7fr 1fr;gap:10px}
+  @media (max-width:600px){.row2,.row3{grid-template-columns:1fr}}
+
+  .inline-pills{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .pill-btn{
+    border:1px solid var(--border);background:var(--surface-2);color:var(--muted);
+    font:inherit;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:4px;
+  }
+  .pill-btn:hover{border-color:var(--border-strong);color:var(--text)}
+  .pill-btn.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
+
+  .body-field{flex:1;min-height:0;display:flex;flex-direction:column;gap:5px}
+  .body-field textarea{
+    flex:1;min-height:110px;resize:none;font-family:var(--font-mono);font-size:12.5px;line-height:1.55;
+    padding:9px 11px;
+  }
+  @media (max-width:959px){.body-field textarea{min-height:170px;resize:vertical}}
+
+  /* Dropzone for .eml */
+  .dropzone{
+    border:1.5px dashed var(--border-strong);border-radius:var(--radius-sm);
+    background:var(--surface-2);padding:18px 16px;text-align:center;cursor:pointer;
+    transition:border-color .14s,background .14s;display:flex;flex-direction:column;align-items:center;gap:6px;
+  }
+  .dropzone:hover,.dropzone.drag{border-color:var(--accent);background:var(--accent-soft)}
+  .dropzone.loaded{border-style:solid;border-color:var(--accent);background:var(--accent-soft);
+    flex-direction:row;justify-content:space-between;text-align:left;padding:12px 14px}
+  .dropzone-title{font-weight:650;font-size:13px;color:var(--text)}
+  .dropzone-sub{font-size:12px;color:var(--muted)}
+
+  .preset-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .preset-bar span{font-size:11.5px;font-weight:600;color:var(--faint);margin-right:2px}
+  .divider{height:1px;background:var(--border);border:0;margin:4px 0}
+  .checks-inline{display:flex;flex-wrap:wrap;gap:4px 18px}
+
+  /* Always-visible composer footer */
+  .composer-foot{
+    flex:none;display:flex;align-items:center;gap:9px;padding:10px 14px;
+    border-top:1px solid var(--border);background:var(--surface-2);flex-wrap:wrap;
+  }
+  .flash{font-size:12px;font-weight:550;color:var(--bad);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .flash.ok{color:var(--good)}
+
+  /* ==================== SEND LOG CONSOLE ==================== */
+  .panel-head{
+    flex:none;display:flex;align-items:center;gap:8px;padding:10px 14px;
+    border-bottom:1px solid var(--border);
+  }
+  .panel-title{font-size:13px;font-weight:650;display:flex;align-items:center;gap:7px;margin:0}
+  .panel-title .ico{color:var(--accent)}
+  .console-body{flex:1;min-height:0;overflow:auto;padding:12px 14px}
+  .empty-log{color:var(--faint);font-size:12.5px;padding:34px 14px;text-align:center;line-height:1.6}
+  .empty-log strong{display:block;color:var(--muted);font-size:13.5px;margin-bottom:3px}
+
+  .preview-box{border:1px solid var(--accent-line);background:var(--accent-soft);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:10px}
+  .preview-head{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12px;font-weight:650;color:var(--accent)}
+  .logentry{border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:9px;overflow:hidden;background:var(--surface)}
+  .logentry:last-child{margin-bottom:0}
+  .lhead{display:flex;align-items:center;gap:8px;padding:8px 11px;cursor:pointer;background:var(--surface-2);font-size:12.5px}
+  .lhead .status{font-weight:650;color:var(--text)}
+  .logentry.ok .lhead .status{color:var(--good)}
+  .logentry.err .lhead .status{color:var(--bad)}
+  .logentry.prog .lhead .status{color:var(--accent)}
+  .lhead .meta-to{color:var(--muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  .lhead .time{color:var(--faint);font-size:11px;font-family:var(--font-mono);flex:none}
+  .lhead .chev{color:var(--faint);transition:transform .14s;flex:none}
+  .logentry.open .lhead .chev{transform:rotate(90deg)}
+  .lbody{display:none;padding:10px 12px}
+  .logentry.open .lbody{display:block}
+
+  .steps{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+  .step{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;padding:3px 2px;font-size:12.5px;font-weight:500;color:var(--muted)}
+  .step .ico-slot{flex:0 0 16px;height:16px;display:grid;place-items:center;margin-top:2px;font-size:12px}
+  .step.done{color:var(--text)} .step.done .ico-slot{color:var(--good)}
+  .step.fail{color:var(--bad)} .step.fail .ico-slot{color:var(--bad)}
+  .step.active{color:var(--text)}
+  .sdetail{flex-basis:100%;margin:2px 0 2px 24px;font-family:var(--font-mono);font-size:11.5px;color:var(--bad);
+    background:var(--bad-soft);border:1px solid color-mix(in srgb, var(--bad) 26%, transparent);
+    border-radius:6px;padding:6px 8px;white-space:pre-wrap;word-break:break-word}
+  .cmd{font-family:var(--font-mono);font-size:11.5px;color:var(--muted);background:var(--surface-2);
+    border:1px solid var(--border);border-radius:6px;padding:8px 10px;white-space:pre-wrap;word-break:break-all;margin-bottom:8px}
+  pre.log{margin:0;font-family:var(--font-mono);font-size:11.5px;line-height:1.5;color:var(--text);
+    background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:10px;
+    max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+
+  .spin{width:13px;height:13px;border:2px solid color-mix(in srgb, currentColor 35%, transparent);border-top-color:currentColor;border-radius:50%;animation:spin .7s linear infinite;display:inline-block}
+  .spin2{width:12px;height:12px;border:2px solid var(--border-strong);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ==================== MAILBOXES VIEW ==================== */
+  .mb-panel{flex:1;min-height:0;display:flex;flex-direction:column}
+  .mb-toolbar{
+    flex:none;display:flex;flex-wrap:wrap;gap:9px 10px;align-items:flex-end;
+    padding:12px 15px;border-bottom:1px solid var(--border);background:var(--surface);
+  }
+  .mb-account-group{display:flex;align-items:center;gap:6px;flex:1 1 320px;min-width:240px}
+  .mb-account-group .field{flex:1;min-width:0}
+  .mb-account-btns{display:flex;align-items:center;gap:5px;padding-top:21px;flex:none}
+  .mb-account-btns .btn{min-height:34px;height:34px}
+  .mb-account-btns .btn.icon-sm{width:34px}
+
+  .mb-listbar{
+    flex:none;display:flex;align-items:center;gap:10px;padding:8px 15px;min-height:48px;
+    border-bottom:1px solid var(--border);background:var(--surface-2);flex-wrap:wrap;
+  }
+  .mb-listbar.selecting{background:var(--accent-soft)}
+  .mb-listbar .count{font-weight:650;font-size:13px}
+  input.mb-search{width:230px;flex:0 1 230px;max-width:100%;min-height:30px;padding:4px 9px;font-size:12.5px}
+
+  .mb-table-scroll{flex:1;min-height:0;overflow:auto;container-type:inline-size}
+  table.mb-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+  table.mb-table thead th{
+    position:sticky;top:0;z-index:2;background:var(--surface);text-align:start;
+    font-size:11.5px;font-weight:650;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--border);
+  }
+  table.mb-table td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+  table.mb-table tbody tr:last-child td{border-bottom:0}
+  table.mb-table tbody tr:hover td{background:var(--surface-2)}
+  table.mb-table tbody tr.picked td{background:var(--accent-soft)}
+  .col-pick{width:42px;text-align:center}
+  .col-date{width:92px}
+  .col-size{width:76px;text-align:end}
+  .col-act{width:48px}
+  td.date,td.size{color:var(--muted);font-size:12.5px;white-space:nowrap}
+  td.size{text-align:end;font-variant-numeric:tabular-nums}
+  .mb-table input[type=checkbox],.mb-listbar input[type=checkbox]{
+    width:16px;height:16px;min-height:0;margin:0;accent-color:var(--accent);cursor:pointer;
+  }
+  .open-mail{display:block;width:100%;text-align:start;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;min-width:0}
+  .line{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sender{font-weight:600;font-size:13px}
+  .subject{color:var(--muted);font-size:12.5px}
+  tr.unread .sender::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-inline-end:6px;vertical-align:middle}
+  tr.unread .subject{color:var(--text)}
+  @container (width < 620px){
+    .col-size,td.size{display:none}
+    .col-date{width:66px}
+  }
+  .empty{padding:48px 16px;text-align:center;color:var(--muted)}
+  .empty strong{display:block;color:var(--text);font-size:14.5px;margin-bottom:4px}
+
+  .mb-foot{
+    flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:7px 15px;border-top:1px solid var(--border);background:var(--surface);min-height:36px;
+    font-size:12.5px;
+  }
+  .mb-status{color:var(--muted)}
+  .mb-status.err{color:var(--bad);font-weight:550}
+  .mb-status.ok{color:var(--good);font-weight:550}
+
+  /* ==================== DIALOGS ==================== */
+  dialog{
+    border:1px solid var(--border-strong);border-radius:14px;background:var(--surface);color:var(--text);
+    padding:0;inline-size:min(580px,calc(100vw - 28px));box-shadow:var(--shadow-lg);
+  }
+  dialog.wide{inline-size:min(680px,calc(100vw - 28px))}
+  dialog:modal{overscroll-behavior:contain;max-block-size:calc(100dvh - 40px)}
+  dialog::backdrop{background:rgb(11 14 20 / .62);backdrop-filter:blur(2px)}
+  .dlg-head{display:flex;align-items:center;gap:10px;padding:15px 18px;border-bottom:1px solid var(--border)}
+  .dlg-head h2{font-size:15.5px;font-weight:680;margin:0;flex:1}
+  .dlg-body{padding:14px 18px;overflow:auto;max-height:calc(100dvh - 170px)}
+  .dlg-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--border);background:var(--surface-2)}
+  .dlg-body .field{margin-bottom:11px}
+  .dlg-body .field:last-child{margin-bottom:0}
+  .choice{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:10px;margin-top:8px;cursor:pointer}
+  .choice:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+  .choice input{margin-top:3px;width:auto;min-height:0}
+  .choice b{display:block;font-size:13px}
+  .choice small{color:var(--muted);font-size:12px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .grid2.host{grid-template-columns:1fr 96px}
+  .copyrow{display:flex;gap:7px}
+  .copyrow input{font-family:var(--font-mono);font-size:12px}
+  .conn-hint{margin:-4px 0 11px;font-size:12px;color:var(--muted);line-height:1.45}
+  dl.meta{display:grid;grid-template-columns:88px 1fr;gap:5px 12px;margin:0;font-size:13px}
+  dl.meta dt{color:var(--muted);font-weight:600}
+  dl.meta dd{margin:0;overflow-wrap:anywhere}
+  .subject-full{margin-top:12px;padding:10px 12px;background:var(--surface-2);border-radius:8px;font-size:13px;
+    max-height:220px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
+
+  /* Mailbox manager cards inside Manage All modal */
+  .acc-list{display:flex;flex-direction:column;gap:8px}
+  .acc-card{
+    display:flex;align-items:center;gap:12px;padding:11px 13px;
+    border:1px solid var(--border);border-radius:10px;background:var(--surface-2);
+  }
+  .acc-card.active{border-color:var(--accent-line);background:var(--accent-soft)}
+  .acc-info{flex:1;min-width:0}
+  .acc-email{font-weight:650;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .acc-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:11.5px;color:var(--muted)}
+  .acc-actions{display:flex;align-items:center;gap:5px;flex:none}
+  .acc-test-msg{font-size:11.5px;margin-top:4px}
+  .acc-test-msg.ok{color:var(--good)}
+  .acc-test-msg.err{color:var(--bad)}
+</style>
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner">
+    <a class="brand" href="/" data-route="/">
+      <span class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7l8 6 8-6"/><rect x="4" y="5" width="16" height="14" rx="2"/></svg></span>
+      SMTP Mailer
+    </a>
+    <nav class="nav-tabs" aria-label="Pages">
+      <a href="/" data-route="/" id="nav-compose" class="on">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+        Compose &amp; send
+      </a>
+      <a href="/mailbox" data-route="/mailbox" id="nav-mailbox">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M3 8l9 6 9-6"/><rect x="3" y="6" width="18" height="12" rx="2"/></svg>
+        Mailboxes
+      </a>
+    </nav>
+    <span class="status-pill" id="jarpill" title="Local server status">
+      <span class="status-dot" id="jardot"></span>
+      <span id="jartext">connecting…</span>
+    </span>
+    <div class="spacer"></div>
+    <div class="topbar-actions">
+      <button type="button" class="btn ghost sm" id="resetDraft" title="Discard unsent edits and reload config.properties / message.properties">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-.9 4.5"/><path d="M20 5v6h-6"/></svg>
+        Reset defaults
+      </button>
+      <button type="button" class="btn ghost icon-only" id="theme-toggle" aria-label="Toggle theme" title="Toggle light / dark theme">
+        <span class="theme-to-dark"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg></span>
+        <span class="theme-to-light"><svg class="ico" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span>
+      </button>
+    </div>
+  </div></header>
+
+  <main class="views">
+    <!-- ==================== VIEW 1: COMPOSE & SEND ==================== -->
+    <section class="view" id="view-compose" aria-label="Compose and send">
+      <form id="form" class="workbench" novalidate>
+        <!-- LEFT: Compact Zero-Scroll Composer -->
+        <div class="panel">
+          <!-- Compact SMTP Server Summary -->
+          <div class="server-strip">
+            <button type="button" class="server-strip-main" id="serverStripBtn" title="Click to edit SMTP server &amp; authentication">
+              <span class="status-dot" id="srvDot"></span>
+              <span class="server-strip-text" id="srvSummary">Loading server configuration…</span>
+            </button>
+            <button type="button" class="btn xs" id="openServerTab">Configure</button>
+          </div>
+
+          <!-- Sub-tabs inside composer -->
+          <div class="subtabs" role="tablist">
+            <button type="button" class="subtab on" data-subtab="compose" role="tab" aria-selected="true">Message</button>
+            <button type="button" class="subtab" data-subtab="sender" role="tab" aria-selected="false">
+              Sender &amp; files <span class="cnt" id="senderCnt" hidden>0</span>
+            </button>
+            <button type="button" class="subtab" data-subtab="server" role="tab" aria-selected="false">
+              Server &amp; auth <span class="dot" id="serverWarnDot" hidden></span>
+            </button>
+            <div class="spacer"></div>
+            <div class="seg" id="composeModeSeg" title="Switch between composing a message or sending a raw .eml file">
+              <button type="button" data-cmode="write" class="on">Write</button>
+              <button type="button" data-cmode="eml">Raw .eml</button>
+            </div>
+          </div>
+
+          <!-- SUBTAB 1: MESSAGE (Default — fits viewport with zero scroll) -->
+          <div class="tab-body compose-pane" id="pane-compose">
+            <!-- Standard Compose Mode -->
+            <div id="mode-write" style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+              <div class="field">
+                <div class="field-head">
+                  <div class="field-head-left">
+                    <label for="f-to">To</label>
+                    <span class="hint">comma-separated</span>
+                  </div>
+                  <div class="inline-pills">
+                    <button type="button" class="pill-btn" id="toggleCcBcc">+ Cc / Bcc</button>
+                    <button type="button" class="pill-btn" id="quickFromChip" hidden></button>
+                    <button type="button" class="pill-btn" id="quickAttachChip" hidden></button>
+                  </div>
+                </div>
+                <input id="f-to" type="text" data-k="to" placeholder="alice@example.com, bob@example.com">
+              </div>
+
+              <div class="row2" id="ccBccRow" hidden>
+                <div class="field">
+                  <div class="field-head"><label for="f-cc">Cc</label></div>
+                  <input id="f-cc" type="text" data-k="cc" placeholder="team@example.com">
+                </div>
+                <div class="field">
+                  <div class="field-head"><label for="f-bcc">Bcc</label></div>
+                  <input id="f-bcc" type="text" data-k="bcc" placeholder="audit@example.com">
+                </div>
+              </div>
+
+              <div class="field">
+                <div class="field-head">
+                  <div class="field-head-left">
+                    <label id="subjLabel" for="f-subject">Subject</label>
+                    <span class="hint" id="subjHint"></span>
+                  </div>
+                  <div class="seg" id="subjSrcSeg">
+                    <button type="button" data-src="text" class="on">Text</button>
+                    <button type="button" data-src="file">From file</button>
+                  </div>
+                </div>
+                <input id="f-subject" type="text" data-k="subject" placeholder="Subject line">
+                <input id="f-subjectFile" type="text" data-k="subjectFile" placeholder="path/to/subject.txt (first line is used)" hidden>
+              </div>
+
+              <div class="body-field">
+                <div class="field-head">
+                  <div class="field-head-left">
+                    <label id="bodyLabel" for="f-body">Body</label>
+                    <div class="seg" id="bodyFmtSeg">
+                      <button type="button" data-html="0" class="on">Plain text</button>
+                      <button type="button" data-html="1">HTML</button>
+                    </div>
+                    <input type="checkbox" data-k="html" id="f-html" hidden>
+                  </div>
+                  <div class="seg" id="bodySrcSeg">
+                    <button type="button" data-src="text" class="on">Text</button>
+                    <button type="button" data-src="file">From file</button>
+                  </div>
+                </div>
+                <textarea id="f-body" data-k="body" placeholder="Write your message here…"></textarea>
+                <div id="bodyFileWrap" hidden style="display:flex;flex-direction:column;gap:6px;flex:1">
+                  <input id="f-bodyFile" type="text" data-k="bodyFile" placeholder="sample/body.html">
+                  <span class="hint">Path is read from the project directory on this machine. Switch back to Text to type inline.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Raw .eml Mode -->
+            <div id="mode-eml" hidden style="display:flex;flex-direction:column;gap:12px">
+              <div class="dropzone" id="emlDropzone" tabindex="0" role="button" aria-label="Choose or drop an .eml file">
+                <div>
+                  <div class="dropzone-title" id="emlTitle">Drop a .eml file here or click to browse</div>
+                  <div class="dropzone-sub" id="emlSub">Sent byte-for-byte without MIME re-parsing; optional address overrides below apply to headers.</div>
+                </div>
+                <button type="button" class="btn sm" id="emlclear" hidden>Remove file</button>
+              </div>
+              <input id="emlfile" type="file" accept=".eml,message/rfc822,text/plain" hidden>
+
+              <div class="field">
+                <div class="field-head"><label>Override To</label><span class="hint">leave blank to keep .eml To header</span></div>
+                <input type="text" id="eml-to" placeholder="recipient@example.com">
+              </div>
+              <div class="row2">
+                <div class="field">
+                  <div class="field-head"><label>Override Cc</label></div>
+                  <input type="text" id="eml-cc" placeholder="optional">
+                </div>
+                <div class="field">
+                  <div class="field-head"><label>Override Bcc</label></div>
+                  <input type="text" id="eml-bcc" placeholder="optional">
+                </div>
+              </div>
+              <div class="row2">
+                <div class="field">
+                  <div class="field-head"><label>Override From</label></div>
+                  <input type="text" id="eml-from" placeholder="optional">
+                </div>
+                <div class="field">
+                  <div class="field-head"><label>Envelope From (MAIL FROM)</label></div>
+                  <input type="text" id="eml-env" placeholder="optional">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUBTAB 2: SENDER, ATTACHMENTS & DIAGNOSTICS -->
+          <div class="tab-body" id="pane-sender" hidden>
+            <div class="row2">
+              <div class="field">
+                <div class="field-head"><label>From</label><span class="hint">RFC 5322 visible sender</span></div>
+                <input type="text" data-k="from" placeholder="Me &lt;me@example.com&gt;">
+              </div>
+              <div class="field">
+                <div class="field-head"><label>Reply-To</label></div>
+                <input type="text" data-k="replyTo" placeholder="replies@example.com">
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-head"><label>Envelope From</label><span class="hint">SMTP MAIL FROM / return-path (SPF checks this)</span></div>
+              <input type="text" data-k="envelopeFrom" placeholder="mailer@domain-you-control.example">
+            </div>
+            <label class="check-row">
+              <input type="checkbox" data-k="rawFrom"> Raw From
+              <span class="desc">write From: header verbatim, skipping RFC address validation</span>
+            </label>
+
+            <hr class="divider">
+
+            <div class="row2">
+              <div class="field">
+                <div class="field-head"><label>Attachments</label><span class="hint">comma-separated local paths</span></div>
+                <input type="text" data-k="attach" placeholder="notes.pdf, data.xlsx">
+              </div>
+              <div class="field">
+                <div class="field-head"><label>Inline images</label><span class="hint">cid=path,… (use cid:logo in HTML)</span></div>
+                <input type="text" data-k="inline" placeholder="logo=sample/assets/logo.png">
+              </div>
+            </div>
+
+            <hr class="divider">
+
+            <div class="checks-inline">
+              <label class="check-row">
+                <input type="checkbox" data-k="auth.debug"> Auth debug
+                <span class="desc">prints credentials in clear text</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" data-k="mail.debug"> Mail wire log
+                <span class="desc">full SMTP transcript</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- SUBTAB 3: SERVER & AUTH -->
+          <div class="tab-body" id="pane-server" hidden>
+            <div class="preset-bar">
+              <span>Quick fill:</span>
+              <button type="button" class="pill-btn" data-preset="zoho">Zoho (587)</button>
+              <button type="button" class="pill-btn" data-preset="gmail">Gmail (587)</button>
+              <button type="button" class="pill-btn" data-preset="o365">Microsoft 365 (587)</button>
+              <button type="button" class="pill-btn" data-preset="local">Local / Plain (25)</button>
+            </div>
+
+            <div class="row2" style="grid-template-columns:1fr 110px">
+              <div class="field">
+                <div class="field-head"><label>SMTP host</label></div>
+                <input type="text" data-k="smtp.host" placeholder="smtp.example.com">
+              </div>
+              <div class="field">
+                <div class="field-head"><label>Port</label></div>
+                <input type="number" data-k="smtp.port" placeholder="587">
+              </div>
+            </div>
+            <div class="checks-inline">
+              <label class="check-row"><input type="checkbox" data-k="smtp.starttls"> STARTTLS <span class="desc">upgrade plain connection</span></label>
+              <label class="check-row"><input type="checkbox" data-k="smtp.ssl"> Implicit SSL <span class="desc">TLS from byte 1 (465)</span></label>
+            </div>
+
+            <hr class="divider">
+
+            <div class="field">
+              <div class="field-head"><label>Authentication mode</label></div>
+              <div class="seg full" id="authseg">
+                <button type="button" data-mode="BASIC" class="on">BASIC (Username &amp; password)</button>
+                <button type="button" data-mode="OAUTH">OAUTH (XOAUTH2)</button>
+              </div>
+            </div>
+
+            <div id="basic" class="row2">
+              <div class="field">
+                <div class="field-head"><label>Username</label></div>
+                <input type="text" data-k="auth.username" placeholder="me@example.com">
+              </div>
+              <div class="field">
+                <div class="field-head"><label>Password</label><span class="hint" data-secret="auth.password"></span></div>
+                <input type="password" data-k="auth.password" placeholder="••••••••">
+              </div>
+            </div>
+
+            <div id="oauth" hidden style="display:flex;flex-direction:column;gap:10px">
+              <div class="row2">
+                <div class="field"><div class="field-head"><label>Mailbox user</label><span class="hint">sends as</span></div><input type="text" data-k="oauth.user" placeholder="service@example.com"></div>
+                <div class="field"><div class="field-head"><label>Token URL</label></div><input type="text" data-k="oauth.tokenUrl" placeholder="https://idp/oauth/token"></div>
+              </div>
+              <div class="row2">
+                <div class="field"><div class="field-head"><label>Client ID</label></div><input type="text" data-k="oauth.clientId"></div>
+                <div class="field"><div class="field-head"><label>Client secret</label><span class="hint" data-secret="oauth.clientSecret"></span></div><input type="password" data-k="oauth.clientSecret" placeholder="••••••••"></div>
+              </div>
+              <div class="row3">
+                <div class="field"><div class="field-head"><label>Scope</label></div><input type="text" data-k="oauth.scope" placeholder="Mail.Send"></div>
+                <div class="field"><div class="field-head"><label>Grant type</label></div>
+                  <select data-k="oauth.grantType">
+                    <option value="">client_credentials (default)</option>
+                    <option value="client_credentials">client_credentials</option>
+                    <option value="refresh_token">refresh_token</option>
+                  </select>
+                </div>
+                <div class="field"><div class="field-head"><label>Mechanism</label></div><input type="text" data-k="oauth.mechanism" placeholder="XOAUTH2"></div>
+              </div>
+              <div class="row2">
+                <div class="field"><div class="field-head"><label>Refresh token</label><span class="hint" data-secret="oauth.refreshToken"></span></div><input type="password" data-k="oauth.refreshToken" placeholder="only for refresh_token grant"></div>
+                <div class="field"><div class="field-head"><label>Access token</label><span class="hint">skip token request</span></div><input type="password" data-k="oauth.accessToken"></div>
+              </div>
+              <div class="field"><div class="field-head"><label>Token cache</label></div><input type="text" data-k="oauth.tokenCache" placeholder=".oauth-token.properties (or: off)"></div>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap">
+              <button type="button" class="btn sm" id="saveConfigBtn">Save server config to config.properties</button>
+              <span class="hint" id="saveConfigMsg"></span>
+            </div>
+          </div>
+
+          <!-- ALWAYS-VISIBLE ACTION BAR -->
+          <div class="composer-foot">
+            <button type="submit" class="btn primary" id="send">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+              Send email <span class="kbd" id="sendKbd">⌘↵</span>
+            </button>
+            <button type="button" class="btn" id="preview">Preview CLI</button>
+            <span class="flash" id="status" role="status"></span>
+          </div>
+        </div>
+
+        <!-- RIGHT: Live Send Log -->
+        <section class="panel" aria-label="Send log">
+          <div class="panel-head">
+            <h2 class="panel-title">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 17l6-5-6-5"/><path d="M12 19h8"/></svg>
+              Send log
+            </h2>
+            <span class="badge" id="logcount">0</span>
+            <div class="spacer"></div>
+            <button type="button" class="btn ghost sm" id="logclear">Clear</button>
+          </div>
+          <div class="console-body">
+            <div id="result" hidden></div>
+            <div id="history"></div>
+            <div class="empty-log" id="emptylog">
+              <strong>Ready to send</strong>
+              Live connection, authentication, and delivery steps stream here as soon as you hit Send.
+            </div>
+          </div>
+        </section>
+      </form>
+    </section>
+
+    <!-- ==================== VIEW 2: MAILBOXES ==================== -->
+    <section class="view" id="view-mailbox" aria-label="Mailboxes" hidden>
+      <div class="panel mb-panel">
+        <!-- Toolbar -->
+        <div class="mb-toolbar">
+          <div class="mb-account-group">
+            <label class="field">
+              <span class="field-label">Mailbox</span>
+              <select id="account"></select>
+            </label>
+            <div class="mb-account-btns">
+              <button class="btn sm" type="button" id="addMailboxBtn" title="Add a new mailbox">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Add
+              </button>
+              <button class="btn icon-sm" type="button" id="editMailboxBtn" title="Edit selected mailbox" aria-label="Edit selected mailbox">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+              </button>
+              <button class="btn icon-sm danger-text" type="button" id="deleteMailboxBtn" title="Delete selected mailbox" aria-label="Delete selected mailbox">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+              </button>
+              <button class="btn ghost sm" type="button" id="manageAllBtn" title="View, test, edit, or delete all mailboxes">
+                Manage all
+              </button>
+            </div>
+          </div>
+
+          <label class="field" style="min-width:140px">
+            <span class="field-label">Folder</span>
+            <select id="folder"><option value="INBOX">INBOX</option></select>
+          </label>
+          <label class="field" style="width:112px">
+            <span class="field-label">Show</span>
+            <select id="limit">
+              <option value="50">Last 50</option>
+              <option value="200" selected>Last 200</option>
+              <option value="500">Last 500</option>
+              <option value="2000">Last 2000</option>
+            </select>
+          </label>
+          <button class="btn primary" id="load" type="button">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-.9 4.5"/><path d="M20 5v6h-6"/></svg>
+            Load
+          </button>
+          <button class="btn" type="button" id="upload" title="Put .eml files into this folder (IMAP APPEND)">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+            <span id="uploadLabel">Upload .eml</span>
+          </button>
+          <input type="file" id="uploadFile" accept=".eml,message/rfc822" multiple hidden>
+        </div>
+
+        <!-- Selection + Filter Bar -->
+        <div class="mb-listbar" id="listbar">
+          <input type="checkbox" id="checkAll" aria-label="Select all visible mails">
+          <span class="count" id="count" aria-live="polite">Choose a mailbox and click Load.</span>
+          <div class="spacer"></div>
+          <input type="search" class="mb-search" id="mailSearch" placeholder="Filter by sender or subject…" aria-label="Filter loaded mails">
+          <button class="btn ghost sm" id="clearSel" type="button" hidden>Clear</button>
+          <button class="btn danger sm" id="delSel" type="button" hidden>
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+            <span>Delete</span>
+          </button>
+          <button class="btn ghost sm danger-text" id="delAll" type="button" disabled>Delete all</button>
+        </div>
+
+        <!-- Scrollable Mail Table -->
+        <div class="mb-table-scroll">
+          <table class="mb-table">
+            <caption class="visually-hidden" id="cap">Mails</caption>
+            <colgroup><col class="col-pick"><col><col class="col-date"><col class="col-size"><col class="col-act"></colgroup>
+            <thead hidden>
+              <tr>
+                <th class="col-pick"><span class="visually-hidden">Select</span></th>
+                <th>Sender and subject</th>
+                <th>Date</th>
+                <th class="col-size" style="text-align:end">Size</th>
+                <th><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="rows">
+              <tr><td colspan="5" style="border:0"><div class="empty"><strong>No mails loaded</strong>Pick a mailbox and click Load.</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Footer Status Bar -->
+        <div class="mb-foot">
+          <span class="mb-status" id="mbStatus" role="status"></span>
+          <span class="hint" id="mbHint"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== DIALOGS ==================== -->
+
+  <!-- 1. Manage All Mailboxes -->
+  <dialog id="listMailboxesDlg" class="wide" aria-labelledby="listMbTitle" closedby="any">
+    <div class="dlg-head">
+      <h2 id="listMbTitle">Manage mailboxes</h2>
+      <button class="btn primary sm" type="button" id="dlgAddMbBtn">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Add mailbox
+      </button>
+      <button class="btn ghost icon-sm" type="button" id="closeListMb" aria-label="Close">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="dlg-body">
+      <div class="acc-list" id="accList"></div>
+    </div>
+    <div class="dlg-foot">
+      <span class="hint" style="margin-right:auto">Credentials stay local in <code class="mono">webapp/mailboxes.json</code> (mode 600).</span>
+      <button class="btn" type="button" id="doneListMb">Done</button>
+    </div>
+  </dialog>
+
+  <!-- 2. Add / Edit Mailbox -->
+  <dialog id="manageDlg" aria-labelledby="manage-title" closedby="any">
+    <form id="manageForm" novalidate>
+      <div class="dlg-head">
+        <h2 id="manage-title">Add mailbox</h2>
+        <button class="btn ghost icon-sm" type="button" id="manageCloseX" aria-label="Close">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="dlg-body">
+        <label class="field"><span class="field-label">Connection</span>
+          <select id="conn">
+            <option value="imap-password">IMAP · password or app password</option>
+            <option value="graph-client">Microsoft 365 · Graph API · application access</option>
+            <option value="graph-code">Microsoft 365 · Graph API · sign in as a user</option>
+            <option value="imap-code">IMAP · OAuth sign-in (XOAUTH2)</option>
+            <option value="imap-client">IMAP · OAuth application access (XOAUTH2)</option>
+          </select>
+        </label>
+        <p class="conn-hint" id="connHint"></p>
+
+        <label class="field"><span class="field-label">Mailbox address</span>
+          <input id="newUser" type="email" placeholder="name@example.com" autocomplete="off" autofocus>
+        </label>
+
+        <label class="field" data-show="imap-code imap-client"><span class="field-label">Provider</span>
+          <select id="provider">
+            <option value="microsoft">Microsoft 365</option>
+            <option value="google" data-only="imap-code">Google</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+
+        <div class="grid2" data-show="graph-client graph-code imap-code imap-client">
+          <label class="field" data-provider="microsoft"><span class="field-label">Tenant ID or domain</span>
+            <input id="tenant" placeholder="contoso.onmicrosoft.com" autocomplete="off">
+          </label>
+          <label class="field"><span class="field-label">Client (application) ID</span>
+            <input id="clientId" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off">
+          </label>
+        </div>
+        <label class="field" data-show="graph-client graph-code imap-code imap-client">
+          <span class="field-label" id="secretLabel">Client secret</span>
+          <input id="clientSecret" type="password" autocomplete="new-password">
+        </label>
+
+        <div data-provider="custom">
+          <label class="field" data-show="imap-code"><span class="field-label">Authorization URL</span>
+            <input id="authUrl" placeholder="https://idp.example.com/oauth2/authorize">
+          </label>
+          <label class="field"><span class="field-label">Token URL</span>
+            <input id="tokenUrl" placeholder="https://idp.example.com/oauth2/token">
+          </label>
+          <label class="field"><span class="field-label">Scope</span>
+            <input id="scope" placeholder="space-separated scopes">
+          </label>
+        </div>
+
+        <div class="grid2 host" data-show="imap-password imap-code imap-client">
+          <label class="field"><span class="field-label">IMAP host</span><input id="newHost" value="imap.zoho.com"></label>
+          <label class="field"><span class="field-label">Port</span><input id="newPort" value="993" inputmode="numeric"></label>
+        </div>
+        <label class="field" data-show="imap-password">
+          <span class="field-label" id="passLabel">Password or app password</span>
+          <input id="newPass" type="password" autocomplete="new-password">
+        </label>
+
+        <div class="field" data-show="graph-code imap-code">
+          <span class="field-label">Redirect URI (add to your app registration)</span>
+          <div class="copyrow">
+            <input id="redirect" readonly>
+            <button class="btn sm" type="button" id="copyRedirect">Copy</button>
+          </div>
+        </div>
+
+        <p class="hint" id="manageSecretHint">Secrets, passwords, and refresh tokens stay on this machine in webapp/mailboxes.json (mode 600).</p>
+        <p class="mb-status err" id="manageErr" role="alert" style="margin:8px 0 0"></p>
+      </div>
+      <div class="dlg-foot">
+        <button class="btn ghost danger-text" type="button" id="deleteInEditBtn" style="margin-inline-end:auto" hidden>Delete mailbox</button>
+        <button class="btn" type="button" id="manageCancel">Cancel</button>
+        <button class="btn primary" type="submit" id="manageSubmit">Save mailbox</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 3. Confirm Delete Mailbox -->
+  <dialog id="confirmMailboxDel" aria-labelledby="confirmMbTitle" closedby="any">
+    <form method="dialog">
+      <div class="dlg-head"><h2 id="confirmMbTitle">Delete mailbox?</h2></div>
+      <div class="dlg-body">
+        <p id="confirmMbText" style="margin:0 0 8px"></p>
+        <p class="hint">This only removes the saved connection from SMTP Mailer (<code class="mono">webapp/mailboxes.json</code>). Emails on the mail server are untouched.</p>
+      </div>
+      <div class="dlg-foot">
+        <button class="btn" value="cancel" autofocus>Cancel</button>
+        <button class="btn danger" value="delete">Delete mailbox</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 4. Confirm Delete Mails -->
+  <dialog id="confirm" aria-labelledby="confirm-title" closedby="any">
+    <form method="dialog">
+      <div class="dlg-head"><h2 id="confirm-title">Delete mails</h2></div>
+      <div class="dlg-body">
+        <p id="confirm-text" style="margin:0 0 4px"></p>
+        <label class="choice"><input type="radio" name="mode" value="trash" checked>
+          <span><b>Move to Trash</b><small>You can recover these mails from the Trash / Deleted Items folder.</small></span>
+        </label>
+        <label class="choice"><input type="radio" name="mode" value="permanent">
+          <span><b>Delete permanently</b><small>The mails are removed immediately. This cannot be undone.</small></span>
+        </label>
+      </div>
+      <div class="dlg-foot">
+        <button class="btn" value="cancel" autofocus>Cancel</button>
+        <button class="btn danger" value="delete">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 5. Mail Details -->
+  <dialog id="details" aria-labelledby="details-title" closedby="any">
+    <form method="dialog">
+      <div class="dlg-head">
+        <h2 id="details-title">Mail details</h2>
+        <button class="btn ghost icon-sm" value="close" aria-label="Close">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="dlg-body">
+        <dl class="meta" id="details-meta"></dl>
+        <div class="subject-full" id="details-subject"></div>
+      </div>
+      <div class="dlg-foot">
+        <button class="btn" value="close" autofocus>Close</button>
+        <button class="btn danger" value="delete">Delete this mail</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 6. Graph Send .eml Dialog -->
+  <dialog id="graphSendDlg" aria-labelledby="graphSendTitle" closedby="any">
+    <form id="graphSendForm" novalidate>
+      <div class="dlg-head">
+        <h2 id="graphSendTitle">Send .eml via Microsoft Graph</h2>
+        <button class="btn ghost icon-sm" type="button" id="graphSendClose" aria-label="Close">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="dlg-body">
+        <p class="hint" style="margin:0 0 12px">Sends one or more .eml files through the selected Graph mailbox (max 3 MB each). From/To headers are updated to the mailbox and recipient below.</p>
+        <label class="field"><span class="field-label">Recipient (To)</span>
+          <input id="graphTo" type="email" placeholder="recipient@example.com" required>
+        </label>
+        <label class="field"><span class="field-label">.eml file(s)</span>
+          <input id="graphFiles" type="file" accept=".eml,message/rfc822" multiple>
+        </label>
+        <p class="mb-status err" id="graphErr" role="alert" style="margin:8px 0 0"></p>
+      </div>
+      <div class="dlg-foot">
+        <button class="btn" type="button" id="graphCancel">Cancel</button>
+        <button class="btn primary" type="submit" id="graphSubmit">Send .eml</button>
+      </div>
+    </form>
+  </dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const byId = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+byId('sendKbd').textContent = isMac ? '⌘↵' : 'Ctrl↵';
+
+/* ==================== THEME ==================== */
+const metaScheme = $('meta[name="color-scheme"]');
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+byId('theme-toggle').addEventListener('click', () => {
+  let saved = null; try{ saved = localStorage.getItem('color-scheme'); }catch(e){}
+  const sys = darkMQ.matches ? 'dark' : 'light';
+  const rendered = (saved === 'light' || saved === 'dark') ? saved : sys;
+  const target = rendered === 'dark' ? 'light' : 'dark';
+  try{ if(target === sys) localStorage.removeItem('color-scheme'); else localStorage.setItem('color-scheme', target); }catch(e){}
+  metaScheme.content = (target === sys) ? 'light dark' : target;
+});
+
+/* ==================== SPA ROUTING (ZERO STATE LOSS) ==================== */
+let mailboxBooted = false;
+function setView(path, push = false){
+  const isMb = path.startsWith('/mailbox');
+  byId('view-compose').hidden = isMb;
+  byId('view-mailbox').hidden = !isMb;
+  byId('nav-compose').classList.toggle('on', !isMb);
+  byId('nav-mailbox').classList.toggle('on', isMb);
+  byId('nav-compose').setAttribute('aria-current', !isMb ? 'page' : 'false');
+  byId('nav-mailbox').setAttribute('aria-current', isMb ? 'page' : 'false');
+  byId('resetDraft').hidden = isMb;
+  document.title = isMb ? 'Mailboxes · SMTP Mailer' : 'SMTP Mailer';
+  if(push){
+    const target = isMb ? '/mailbox' : '/';
+    if(location.pathname !== target) history.pushState({}, '', target);
+  }
+  if(isMb && !mailboxBooted){
+    mailboxBooted = true;
+    loadAccounts().then(() => accounts.length && loadMails()).catch(e => mbStatus(e.message, 'err'));
+  }
+}
+document.querySelectorAll('[data-route]').forEach(a => {
+  a.addEventListener('click', e => {
+    if(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    setView(a.dataset.route, true);
+  });
+});
+window.addEventListener('popstate', () => setView(location.pathname, false));
+
+/* ==================== COMPOSE & SEND ==================== */
+const fields = [...document.querySelectorAll('#form [data-k]')];
+const SECRET_KEYS = new Set(['auth.password','oauth.clientSecret','oauth.refreshToken','oauth.accessToken']);
+const DRAFT_KEY = 'smtp-mailer-draft-v1';
+let mode = 'BASIC';
+let composeMode = 'write';   // 'write' | 'eml'
+let emlB64 = null, emlName = null, emlSize = 0;
+let defaultsData = null;
+
+function setSubtab(name){
+  document.querySelectorAll('.subtab').forEach(b => {
+    const on = b.dataset.subtab === name;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  byId('pane-compose').hidden = name !== 'compose';
+  byId('pane-sender').hidden = name !== 'sender';
+  byId('pane-server').hidden = name !== 'server';
+  byId('composeModeSeg').hidden = name !== 'compose';
+}
+document.querySelectorAll('.subtab').forEach(b => b.onclick = () => setSubtab(b.dataset.subtab));
+byId('serverStripBtn').onclick = () => setSubtab('server');
+byId('openServerTab').onclick = () => setSubtab('server');
+
+function setComposeMode(m){
+  composeMode = m;
+  document.querySelectorAll('#composeModeSeg button').forEach(b => b.classList.toggle('on', b.dataset.cmode === m));
+  byId('mode-write').hidden = m !== 'write';
+  byId('mode-eml').hidden = m !== 'eml';
+  if(m === 'eml') syncEmlMirrors(true);
+  saveDraft();
+}
+document.querySelectorAll('#composeModeSeg button').forEach(b => b.onclick = () => setComposeMode(b.dataset.cmode));
+
+/* Keep Raw .eml override fields synced with canonical form fields */
+const EML_MIRRORS = [
+  ['eml-to', 'to'], ['eml-cc', 'cc'], ['eml-bcc', 'bcc'], ['eml-from', 'from'], ['eml-env', 'envelopeFrom']
+];
+function syncEmlMirrors(fromMain){
+  for(const [eid, k] of EML_MIRRORS){
+    const main = $('#form [data-k="'+k+'"]'), mir = byId(eid);
+    if(!main || !mir) continue;
+    if(fromMain) mir.value = main.value;
+    else main.value = mir.value;
+  }
+}
+for(const [eid, k] of EML_MIRRORS){
+  byId(eid).addEventListener('input', () => {
+    const main = $('#form [data-k="'+k+'"]');
+    if(main) main.value = byId(eid).value;
+    updateSummaries();
+    saveDraft();
+  });
+}
+
+/* Cc/Bcc toggle */
+function setCcBccVisible(show){
+  byId('ccBccRow').hidden = !show;
+  byId('toggleCcBcc').classList.toggle('on', show);
+}
+byId('toggleCcBcc').onclick = () => {
+  const show = byId('ccBccRow').hidden;
+  setCcBccVisible(show);
+  if(show) byId('f-cc').focus();
+};
+
+/* Subject text/file micro-toggle */
+function setSubjSrc(src){
+  document.querySelectorAll('#subjSrcSeg button').forEach(b => b.classList.toggle('on', b.dataset.src === src));
+  byId('f-subject').hidden = src !== 'text';
+  byId('f-subjectFile').hidden = src !== 'file';
+  byId('subjLabel').textContent = src === 'file' ? 'Subject file' : 'Subject';
+  byId('subjHint').textContent = src === 'file' ? 'first line overrides Subject' : '';
+}
+document.querySelectorAll('#subjSrcSeg button').forEach(b => b.onclick = () => {
+  setSubjSrc(b.dataset.src);
+  if(b.dataset.src === 'text') byId('f-subjectFile').value = '';
+  saveDraft();
+});
+
+/* Body format & text/file micro-toggle */
+function setHtmlMode(isHtml){
+  byId('f-html').checked = !!isHtml;
+  document.querySelectorAll('#bodyFmtSeg button').forEach(b => b.classList.toggle('on', (b.dataset.html === '1') === !!isHtml));
+  byId('f-body').placeholder = isHtml ? '<h1>Hello</h1>\n<p>Write HTML message body…</p>' : 'Write your message here…';
+}
+document.querySelectorAll('#bodyFmtSeg button').forEach(b => b.onclick = () => { setHtmlMode(b.dataset.html === '1'); saveDraft(); });
+
+function setBodySrc(src){
+  document.querySelectorAll('#bodySrcSeg button').forEach(b => b.classList.toggle('on', b.dataset.src === src));
+  byId('f-body').hidden = src !== 'text';
+  byId('bodyFileWrap').hidden = src !== 'file';
+  byId('bodyLabel').textContent = src === 'file' ? 'Body file' : 'Body';
+}
+document.querySelectorAll('#bodySrcSeg button').forEach(b => b.onclick = () => {
+  setBodySrc(b.dataset.src);
+  if(b.dataset.src === 'text') byId('f-bodyFile').value = '';
+  saveDraft();
+});
+
+/* Auth mode */
+function setMode(m){
+  mode = m;
+  document.querySelectorAll('#authseg button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  byId('basic').hidden = m !== 'BASIC';
+  byId('oauth').hidden = m !== 'OAUTH';
+  updateSummaries();
+}
+document.querySelectorAll('#authseg button').forEach(b => b.onclick = () => { setMode(b.dataset.mode); saveDraft(); });
+
+/* Quick SMTP presets */
+const PRESETS = {
+  zoho:  {host:'smtp.zoho.com', port:'587', starttls:true, ssl:false},
+  gmail: {host:'smtp.gmail.com', port:'587', starttls:true, ssl:false},
+  o365:  {host:'smtp.office365.com', port:'587', starttls:true, ssl:false},
+  local: {host:'127.0.0.1', port:'25', starttls:false, ssl:false},
+};
+document.querySelectorAll('[data-preset]').forEach(btn => {
+  btn.onclick = () => {
+    const p = PRESETS[btn.dataset.preset]; if(!p) return;
+    $('#form [data-k="smtp.host"]').value = p.host;
+    $('#form [data-k="smtp.port"]').value = p.port;
+    $('#form [data-k="smtp.starttls"]').checked = p.starttls;
+    $('#form [data-k="smtp.ssl"]').checked = p.ssl;
+    updateSummaries(); saveDraft();
+  };
+});
+
+/* Raw .eml file dropzone */
+function loadEmlFile(file){
+  if(!file) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    emlB64 = rd.result; emlName = file.name; emlSize = file.size;
+    byId('emlDropzone').classList.add('loaded');
+    byId('emlTitle').textContent = file.name;
+    byId('emlSub').textContent = Math.max(1, Math.round(file.size / 1024)) + ' KB · ready to send verbatim';
+    byId('emlclear').hidden = false;
+    setComposeMode('eml');
+  };
+  rd.readAsDataURL(file);
+}
+function clearEmlFile(){
+  emlB64 = null; emlName = null; emlSize = 0;
+  byId('emlfile').value = '';
+  byId('emlDropzone').classList.remove('loaded');
+  byId('emlTitle').textContent = 'Drop a .eml file here or click to browse';
+  byId('emlSub').textContent = 'Sent byte-for-byte without MIME re-parsing; optional address overrides below apply to headers.';
+  byId('emlclear').hidden = true;
+}
+const dz = byId('emlDropzone');
+dz.addEventListener('click', e => { if(e.target !== byId('emlclear')) byId('emlfile').click(); });
+dz.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); byId('emlfile').click(); } });
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); loadEmlFile(e.dataTransfer.files[0]); });
+byId('emlfile').addEventListener('change', e => loadEmlFile(e.target.files[0]));
+byId('emlclear').addEventListener('click', e => { e.stopPropagation(); clearEmlFile(); });
+
+/* Live summary strip & badges */
+function updateSummaries(){
+  const host = ($('#form [data-k="smtp.host"]').value || '').trim();
+  const port = ($('#form [data-k="smtp.port"]').value || '').trim() || '587';
+  const tls = $('#form [data-k="smtp.ssl"]').checked ? 'SSL' : ($('#form [data-k="smtp.starttls"]').checked ? 'STARTTLS' : 'Plain');
+  const user = mode === 'OAUTH'
+    ? ($('#form [data-k="oauth.user"]').value || '').trim()
+    : ($('#form [data-k="auth.username"]').value || '').trim();
+  const dot = byId('srvDot'), warnDot = byId('serverWarnDot');
+  if(!host){
+    dot.className = 'status-dot warn';
+    warnDot.hidden = false;
+    byId('srvSummary').innerHTML = '<strong>No SMTP server configured</strong> · Click Configure to set host &amp; credentials';
+  } else {
+    dot.className = 'status-dot';
+    warnDot.hidden = true;
+    byId('srvSummary').innerHTML = `<strong>${esc(host)}:${esc(port)}</strong> · ${tls} · ${mode}${user ? ' · ' + esc(user) : ''}`;
+  }
+
+  /* Count active Sender & Files options */
+  const senderKeys = ['from','envelopeFrom','replyTo','attach','inline'];
+  let cnt = 0;
+  for(const k of senderKeys) if(($('#form [data-k="'+k+'"]').value || '').trim()) cnt++;
+  if($('#form [data-k="rawFrom"]').checked) cnt++;
+  if($('#form [data-k="auth.debug"]').checked) cnt++;
+  if($('#form [data-k="mail.debug"]').checked) cnt++;
+  const badge = byId('senderCnt');
+  badge.hidden = cnt === 0;
+  badge.textContent = cnt;
+
+  /* Quick clickable pills in Message tab */
+  const frm = ($('#form [data-k="from"]').value || '').trim();
+  const fc = byId('quickFromChip');
+  if(frm){ fc.hidden = false; fc.className = 'pill-btn on'; fc.textContent = 'From: ' + (frm.length > 22 ? frm.slice(0,22) + '…' : frm); }
+  else fc.hidden = true;
+  const att = ($('#form [data-k="attach"]').value || '').trim();
+  const inl = ($('#form [data-k="inline"]').value || '').trim();
+  const ac = byId('quickAttachChip');
+  const fileCount = (att ? att.split(',').filter(Boolean).length : 0) + (inl ? inl.split(',').filter(Boolean).length : 0);
+  if(fileCount){ ac.hidden = false; ac.className = 'pill-btn on'; ac.textContent = `${fileCount} file${fileCount === 1 ? '' : 's'}`; }
+  else ac.hidden = true;
+}
+byId('quickFromChip').onclick = () => setSubtab('sender');
+byId('quickAttachChip').onclick = () => setSubtab('sender');
+
+/* Draft persistence in localStorage (non-secrets) */
+function saveDraft(){
+  try{
+    const d = {mode, composeMode, fields:{}};
+    for(const el of fields){
+      const k = el.dataset.k;
+      if(SECRET_KEYS.has(k)) continue;
+      d.fields[k] = el.type === 'checkbox' ? el.checked : el.value;
+    }
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+  }catch(e){}
+}
+function applyDraft(){
+  try{
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if(!raw) return false;
+    const d = JSON.parse(raw);
+    if(d.fields){
+      for(const el of fields){
+        const k = el.dataset.k;
+        if(SECRET_KEYS.has(k) || !(k in d.fields)) continue;
+        if(el.type === 'checkbox') el.checked = !!d.fields[k];
+        else el.value = d.fields[k] ?? '';
+      }
+    }
+    if(d.mode) setMode(d.mode);
+    setHtmlMode(byId('f-html').checked);
+    setSubjSrc(byId('f-subjectFile').value.trim() ? 'file' : 'text');
+    setBodySrc(byId('f-bodyFile').value.trim() ? 'file' : 'text');
+    setCcBccVisible(!!(byId('f-cc').value.trim() || byId('f-bcc').value.trim()));
+    if(d.composeMode === 'eml') setComposeMode('eml');
+    else setComposeMode('write');
+    updateSummaries();
+    return true;
+  }catch(e){ return false; }
+}
+for(const el of fields){
+  el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', () => {
+    updateSummaries();
+    saveDraft();
+  });
+}
+
+function collect(){
+  if(composeMode === 'eml') syncEmlMirrors(false);
+  const o = {};
+  for(const el of fields){
+    const k = el.dataset.k;
+    o[k] = el.type === 'checkbox' ? el.checked : el.value;
+  }
+  o['auth.mode'] = mode;
+  if(composeMode === 'eml' && emlB64) o['emlB64'] = emlB64;
+  return o;
+}
+
+function fill(data){
+  defaultsData = data;
+  const c = data.config || {}, m = data.message || {};
+  const get = k => (k in c) ? c[k] : (k in m ? m[k] : undefined);
+  const msgMap = {to:'to',cc:'cc',bcc:'bcc',from:'from','envelope.from':'envelopeFrom','reply.to':'replyTo',
+    subject:'subject','subject.file':'subjectFile',body:'body','body.file':'bodyFile',attach:'attach',inline:'inline'};
+  for(const el of fields){
+    const k = el.dataset.k;
+    let v = get(k);
+    if(v === undefined && m){
+      for(const [mk, fk] of Object.entries(msgMap)) if(fk === k && m[mk] !== undefined) v = m[mk];
+    }
+    if(v === undefined){
+      if(el.type === 'checkbox') el.checked = false;
+      else el.value = '';
+      continue;
+    }
+    if(el.type === 'checkbox') el.checked = String(v).toLowerCase() === 'true';
+    else el.value = v;
+  }
+  byId('f-html').checked = (m['html'] || '').toLowerCase() === 'true';
+  $('#form [data-k="rawFrom"]').checked = (m['from.raw'] || '').toLowerCase() === 'true';
+  setMode((c['auth.mode'] || 'BASIC').toUpperCase() === 'OAUTH' ? 'OAUTH' : 'BASIC');
+  setHtmlMode(byId('f-html').checked);
+  setSubjSrc(byId('f-subjectFile').value.trim() ? 'file' : 'text');
+  setBodySrc(byId('f-bodyFile').value.trim() ? 'file' : 'text');
+  setCcBccVisible(!!(byId('f-cc').value.trim() || byId('f-bcc').value.trim()));
+  const hs = data.hasSecret || {};
+  document.querySelectorAll('[data-secret]').forEach(sp => {
+    sp.textContent = hs[sp.dataset.secret] ? 'saved · leave blank to keep' : '';
+  });
+  const rt = data.runtime || {};
+  const eng = rt.engine === 'python' ? 'Python SMTP' : 'Java';
+  byId('jartext').textContent = `127.0.0.1:${location.port || '80'} · ${eng}`;
+  byId('jardot').className = 'status-dot';
+  updateSummaries();
+}
+
+async function loadDefaults(useDraft = true){
+  try{
+    const r = await fetch('/api/defaults');
+    fill(await r.json());
+    if(useDraft) applyDraft();
+  }catch(e){
+    byId('jartext').textContent = 'offline';
+    byId('jardot').className = 'status-dot bad';
+  }
+}
+byId('resetDraft').onclick = async () => {
+  try{ localStorage.removeItem(DRAFT_KEY); }catch(e){}
+  clearEmlFile();
+  setComposeMode('write');
+  await loadDefaults(false);
+  flash('Reset to config.properties & message.properties defaults.', true);
+};
+
+byId('saveConfigBtn').onclick = async () => {
+  const btn = byId('saveConfigBtn'), msg = byId('saveConfigMsg');
+  btn.disabled = true; msg.textContent = 'Saving…';
+  try{
+    const r = await fetch('/api/config/save', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(collect())});
+    const j = await r.json();
+    if(!j.ok) throw new Error(j.error || 'Could not save config');
+    const hs = j.defaults?.hasSecret || {};
+    document.querySelectorAll('[data-secret]').forEach(sp => {
+      sp.textContent = hs[sp.dataset.secret] ? 'saved · leave blank to keep' : '';
+    });
+    for(const k of SECRET_KEYS){
+      const el = $('#form [data-k="'+k+'"]');
+      if(el) el.value = '';
+    }
+    msg.textContent = 'Saved to config.properties.';
+    setTimeout(() => { if(msg.textContent === 'Saved to config.properties.') msg.textContent = ''; }, 3000);
+  }catch(e){ msg.textContent = e.message; }
+  finally{ btn.disabled = false; }
+};
+
+/* Send log history */
+const LOG_KEY = 'smtp-mailer-log';
+let sendHistory = [];
+try{ sendHistory = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); }catch(e){ sendHistory = []; }
+function saveHistory(){ try{ localStorage.setItem(LOG_KEY, JSON.stringify(sendHistory.slice(0, 30))); }catch(e){} }
+
+function stepRow(s){
+  const ico = s.state === 'done' ? '✓' : s.state === 'fail' ? '✕'
+    : s.state === 'active' ? '<span class="spin2"></span>' : '•';
+  return `<div class="step ${s.state}"><span class="ico-slot">${ico}</span><span>${esc(s.label || '')}</span>`
+    + (s.detail ? `<div class="sdetail">${esc(s.detail)}</div>` : '') + '</div>';
+}
+function entryHtml(e, open){
+  const inprog = e.ok === null || e.ok === undefined;
+  const label = inprog ? 'Sending…' : (e.ok ? '✓ Sent' : ('✕ Failed' + (e.code != null ? ` (${e.code})` : '')));
+  let body = '';
+  if(e.steps && e.steps.length) body += '<div class="steps">' + e.steps.map(stepRow).join('') + '</div>';
+  if(e.command) body += '<div class="cmd">' + esc(e.command) + '</div>';
+  if(e.output) body += '<pre class="log">' + esc(e.output) + '</pre>';
+  const cls = inprog ? 'prog' : (e.ok ? 'ok' : 'err');
+  return `<div class="logentry ${cls}${open ? ' open' : ''}">`
+    + `<div class="lhead"><span class="status">${label}</span><span class="meta-to">${esc(e.to || '')}</span>`
+    + `<span class="time">${esc(e.time)}</span><span class="chev">▸</span></div>`
+    + `<div class="lbody">${body || '<span class="hint">(waiting…)</span>'}</div></div>`;
+}
+function renderHistory(){
+  byId('logcount').textContent = sendHistory.length;
+  byId('emptylog').hidden = sendHistory.length > 0 || !byId('result').hidden;
+  byId('history').innerHTML = sendHistory.map((e, i) => entryHtml(e, i === 0)).join('');
+  byId('history').querySelectorAll('.lhead').forEach(h => h.onclick = () => h.parentElement.classList.toggle('open'));
+}
+renderHistory();
+byId('logclear').onclick = () => { sendHistory = []; saveHistory(); byId('result').hidden = true; renderHistory(); };
+
+function handleEvent(ev, cur){
+  if(ev.t === 'step'){
+    let s = cur.steps.find(x => x.key === ev.key);
+    if(!s){ s = {key: ev.key}; cur.steps.push(s); }
+    if(ev.label) s.label = ev.label;
+    s.state = ev.state;
+    if(ev.detail) s.detail = ev.detail;
+  } else if(ev.t === 'result'){
+    cur.ok = ev.ok; cur.code = ev.code; cur.command = ev.command; cur.output = ev.output;
+  }
+}
+
+function flash(msg, ok = false){
+  const el = byId('status');
+  el.textContent = msg || '';
+  el.className = 'flash' + (ok ? ' ok' : '');
+}
+
+async function send(ev){
+  ev && ev.preventDefault();
+  const payload = collect();
+  if(!(payload['smtp.host'] || '').trim()){
+    flash('Configure SMTP host first.');
+    setSubtab('server');
+    $('#form [data-k="smtp.host"]').focus();
+    return;
+  }
+  if(composeMode === 'eml' && !emlB64){
+    flash('Choose a .eml file first (or switch to Write mode).');
+    setSubtab('compose');
+    return;
+  }
+  if(composeMode === 'write' && !(payload.to || '').trim()){
+    flash('To address is required.');
+    setSubtab('compose');
+    byId('f-to').focus();
+    return;
+  }
+  const btn = byId('send'); btn.disabled = true;
+  const old = btn.innerHTML; btn.innerHTML = '<span class="spin"></span> Sending…';
+  flash(''); byId('result').hidden = true;
+  const now = new Date();
+  const cur = {
+    ok: null, code: null, command: '', output: '', steps: [],
+    to: payload.to || (emlName ? `(.eml: ${emlName})` : ''),
+    time: now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}),
+  };
+  sendHistory.unshift(cur); renderHistory();
+  try{
+    const resp = await fetch('/api/send', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+    if(!resp.ok && !resp.body) throw new Error('HTTP ' + resp.status);
+    const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = '';
+    while(true){
+      const {value, done} = await reader.read(); if(done) break;
+      buf += dec.decode(value, {stream:true});
+      let nl;
+      while((nl = buf.indexOf('\n')) >= 0){
+        const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+        if(line.trim()){ try{ handleEvent(JSON.parse(line), cur); }catch(e){} renderHistory(); }
+      }
+    }
+    if(cur.ok === null) cur.ok = false;
+    flash(cur.ok ? 'Mail sent.' : 'Send failed — see Send log.', cur.ok);
+  }catch(e){
+    cur.ok = false;
+    const act = cur.steps.find(s => s.state === 'active');
+    if(act){ act.state = 'fail'; act.detail = String(e); }
+    else cur.steps.push({key:'err', label:'Request failed', state:'fail', detail:String(e)});
+    cur.output = (cur.output ? cur.output + '\n' : '') + String(e);
+    flash(String(e));
+  }finally{
+    saveHistory(); renderHistory(); btn.disabled = false; btn.innerHTML = old;
+  }
+}
+byId('form').addEventListener('submit', send);
+
+/* Cmd/Ctrl + Enter shortcut to send */
+document.addEventListener('keydown', e => {
+  if(!byId('view-compose').hidden && (e.metaKey || e.ctrlKey) && e.key === 'Enter'){
+    e.preventDefault();
+    if(!byId('send').disabled) send();
+  }
+});
+
+function quote(s){ s = String(s); return /^[A-Za-z0-9_\-.\/@:=]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'"; }
+byId('preview').onclick = () => {
+  const f = collect();
+  const parts = ['java -jar webapp/lib/smtp-mailer.jar --config <config>'];
+  const push = (flag, v) => { if(v && String(v).trim() !== '') parts.push(flag + ' ' + quote(v)); };
+  push('--to', f.to); push('--cc', f.cc); push('--bcc', f.bcc);
+  push('--from', f.from); push('--envelope-from', f.envelopeFrom);
+  if(f.rawFrom) parts.push('--raw-from');
+  push('--reply-to', f.replyTo);
+  if(composeMode === 'eml' && emlB64){ parts.push('--eml ' + quote(emlName || '<uploaded.eml>')); }
+  else{
+    if(f.subjectFile && f.subjectFile.trim()) push('--subject-file', f.subjectFile); else push('--subject', f.subject);
+    if(f.bodyFile && f.bodyFile.trim()) push('--body-file', f.bodyFile); else push('--body', f.body);
+    if(f.html) parts.push('--html');
+    push('--attach', f.attach); push('--inline', f.inline);
+  }
+  const cmd = parts.join(' \\\n  ');
+  const el = byId('result'); el.hidden = false; byId('emptylog').hidden = true;
+  el.innerHTML = `<div class="preview-box"><div class="preview-head"><span>CLI command preview</span><div class="spacer"></div>`
+    + `<button type="button" class="btn xs" id="copyCliBtn">Copy</button>`
+    + `<button type="button" class="btn ghost xs" id="closeCliBtn">✕</button></div>`
+    + `<div class="cmd" style="margin:0;background:var(--surface)">${esc(cmd)}</div></div>`;
+  byId('copyCliBtn').onclick = async () => {
+    try{ await navigator.clipboard.writeText(cmd); byId('copyCliBtn').textContent = 'Copied'; }catch{}
+    setTimeout(() => { if(byId('copyCliBtn')) byId('copyCliBtn').textContent = 'Copy'; }, 1400);
+  };
+  byId('closeCliBtn').onclick = () => { el.hidden = true; renderHistory(); };
+};
+
+/* ==================== MAILBOXES ==================== */
+let accounts = [], messages = [];
+const picked = new Set();
+let editingId = null;
+
+async function mbApi(path, body){
+  const r = await fetch('/api/mailbox/' + path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body || {})});
+  const j = await r.json();
+  if(!j.ok) throw new Error(j.error || 'Request failed');
+  return j;
+}
+function mbStatus(text, kind = ''){
+  const s = byId('mbStatus'); s.textContent = text || ''; s.className = 'mb-status ' + kind;
+}
+function fmtSize(n){
+  if(n == null) return '';
+  return n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+}
+function fmtSender(from){
+  const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>/.exec(from || '');
+  if(m) return m[1].trim() || m[2];
+  return (from || '').replace(/[<>]/g, '') || '(unknown sender)';
+}
+const timeFmt = new Intl.DateTimeFormat(undefined, {hour:'2-digit', minute:'2-digit'});
+const dayFmt = new Intl.DateTimeFormat(undefined, {day:'numeric', month:'short'});
+const yearFmt = new Intl.DateTimeFormat(undefined, {day:'numeric', month:'short', year:'numeric'});
+const fullFmt = new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'short'});
+function shortDate(s){
+  const d = new Date(s); if(isNaN(d)) return '';
+  const now = new Date();
+  if(d.toDateString() === now.toDateString()) return timeFmt.format(d);
+  return d.getFullYear() === now.getFullYear() ? dayFmt.format(d) : yearFmt.format(d);
+}
+function fullDate(s){ const d = new Date(s); return isNaN(d) ? (s || '') : fullFmt.format(d); }
+
+const KIND = {
+  'imap-password': 'IMAP', 'imap-code': 'IMAP OAuth', 'imap-client': 'IMAP OAuth app',
+  'graph-client': 'Graph app', 'graph-code': 'Graph sign-in',
+};
+const selectedAccount = () => accounts.find(a => a.id === byId('account').value) || null;
+const currentMb = () => ({account: byId('account').value, folder: byId('folder').value});
+const folderName = () => byId('folder').selectedOptions[0]?.textContent || byId('folder').value;
+
+function syncAccountButtons(){
+  const acc = selectedAccount();
+  const canModify = !!(acc && acc.canRemove);
+  byId('editMailboxBtn').disabled = !canModify;
+  byId('deleteMailboxBtn').disabled = !canModify;
+  byId('editMailboxBtn').title = canModify ? `Edit ${acc.user}` : (acc ? 'Default SMTP account comes from config.properties' : 'No mailbox selected');
+  byId('deleteMailboxBtn').title = canModify ? `Delete ${acc.user}` : (acc ? 'Default SMTP account comes from config.properties' : 'No mailbox selected');
+  byId('load').disabled = !acc;
+  byId('upload').disabled = !acc;
+  if(acc && acc.protocol === 'graph'){
+    byId('uploadLabel').textContent = 'Send .eml';
+    byId('upload').title = 'Send .eml file(s) via Microsoft Graph sendMail';
+  } else {
+    byId('uploadLabel').textContent = 'Upload .eml';
+    byId('upload').title = 'Upload .eml file(s) into this folder (IMAP APPEND)';
+  }
+  byId('mbHint').textContent = acc
+    ? `${KIND[acc.protocol + '-' + acc.auth] || acc.protocol}${acc.host && acc.protocol === 'imap' ? ' · ' + acc.host + ':' + acc.port : ''}`
+    : '';
+}
+
+async function loadAccounts(keep){
+  const j = await mbApi('accounts');
+  accounts = j.accounts || [];
+  if(!accounts.length){
+    byId('account').innerHTML = '<option value="">No mailboxes — click + Add</option>';
+    byId('folder').innerHTML = '<option value="">—</option>';
+    messages = []; picked.clear(); renderMails();
+    byId('count').textContent = 'No mailboxes configured yet.';
+    syncAccountButtons();
+    if(byId('listMailboxesDlg').open) renderManageList();
+    return;
+  }
+  byId('account').innerHTML = accounts.map(a =>
+    `<option value="${esc(a.id)}">${esc(a.user)} · ${esc(KIND[a.protocol + '-' + a.auth] || a.protocol)}${a.hasPassword ? '' : ' (not connected)'}</option>`
+  ).join('');
+  if(keep && accounts.some(a => a.id === keep)) byId('account').value = keep;
+  syncAccountButtons();
+  if(byId('listMailboxesDlg').open) renderManageList();
+  await loadFolders();
+}
+
+async function loadFolders(){
+  const acc = selectedAccount();
+  if(!acc) return;
+  try{
+    const j = await mbApi('folders', {account: acc.id});
+    const list = (j.folders || []).filter(f => !/\\Noselect/i.test(f.flags));
+    byId('folder').innerHTML = list.map(f =>
+      `<option value="${esc(f.id || f.name)}" ${f.name.toUpperCase() === 'INBOX' ? 'selected' : ''}>${esc(f.name)}</option>`
+    ).join('') || '<option value="INBOX">INBOX</option>';
+  }catch(e){
+    mbStatus(e.message, 'err');
+    byId('folder').innerHTML = '<option value="INBOX">INBOX</option>';
+  }
+}
+
+/* Filtered messages helper */
+function visibleMessages(){
+  const q = (byId('mailSearch').value || '').trim().toLowerCase();
+  if(!q) return messages.map((m, i) => ({m, i}));
+  return messages.map((m, i) => ({m, i})).filter(({m}) =>
+    (m.from || '').toLowerCase().includes(q) ||
+    (m.subject || '').toLowerCase().includes(q) ||
+    (m.date || '').toLowerCase().includes(q)
+  );
+}
+
+let loadSeq = 0;
+async function loadMails(){
+  const acc = selectedAccount();
+  if(!acc) return;
+  const seq = ++loadSeq;
+  byId('load').disabled = true; mbStatus('');
+  byId('count').textContent = 'Loading…';
+  try{
+    const j = await mbApi('list', {...currentMb(), limit: +byId('limit').value});
+    if(seq !== loadSeq) return;
+    messages = j.messages || []; picked.clear();
+    byId('cap').textContent = `Mails in ${j.folder} of ${acc.user}`;
+    byId('count').textContent = j.total === 0 ? `${j.folder} is empty`
+      : j.shown < j.total ? `Last ${j.shown} of ${j.total} mails` : `${j.total} mail${j.total === 1 ? '' : 's'}`;
+    renderMails();
+  }catch(e){
+    if(seq === loadSeq){ mbStatus(e.message, 'err'); byId('count').textContent = 'Could not load mails.'; }
+  }finally{
+    if(seq === loadSeq) syncAccountButtons();
+  }
+}
+
+function renderMails(){
+  const vis = visibleMessages();
+  document.querySelector('#view-mailbox thead').hidden = !vis.length;
+  if(!messages.length){
+    byId('rows').innerHTML = `<tr><td colspan="5" style="border:0"><div class="empty"><strong>No mails</strong>${accounts.length ? 'This folder has no mails (or click Load).' : 'Click "+ Add" above to connect your first mailbox.'}</div></td></tr>`;
+  } else if(!vis.length){
+    byId('rows').innerHTML = `<tr><td colspan="5" style="border:0"><div class="empty"><strong>No matching mails</strong>Try clearing the search filter.</div></td></tr>`;
+  } else {
+    byId('rows').innerHTML = vis.map(({m, i}) => `
+      <tr class="${m.seen === false ? 'unread' : ''} ${picked.has(m.uid) ? 'picked' : ''}">
+        <td class="col-pick"><input type="checkbox" class="pick" value="${esc(m.uid)}" ${picked.has(m.uid) ? 'checked' : ''} aria-label="Select mail from ${esc(fmtSender(m.from))}"></td>
+        <td><button type="button" class="open-mail" data-i="${i}">
+          <span class="line sender">${esc(m.unreadable ? 'Unknown sender' : fmtSender(m.from))}</span>
+          <span class="line subject">${m.unreadable ? '<span class="badge warn">Header unreadable</span> ' : ''}${esc(m.unreadable ? 'The server could not return this mail' : m.subject)}</span>
+        </button></td>
+        <td class="date" title="${esc(fullDate(m.date))}">${esc(shortDate(m.date))}</td>
+        <td class="size">${fmtSize(m.size)}</td>
+        <td><button type="button" class="btn ghost icon-sm danger-text del1" data-uid="${esc(m.uid)}" title="Delete this mail" aria-label="Delete this mail">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+        </button></td>
+      </tr>`).join('');
+  }
+  syncSelection();
+}
+
+function syncSelection(){
+  const vis = visibleMessages();
+  const n = picked.size, visTotal = vis.length;
+  const visPicked = vis.filter(({m}) => picked.has(m.uid)).length;
+  byId('checkAll').checked = visTotal > 0 && visPicked === visTotal;
+  byId('checkAll').indeterminate = visPicked > 0 && visPicked < visTotal;
+  byId('checkAll').disabled = !visTotal;
+  byId('listbar').classList.toggle('selecting', n > 0);
+  byId('delSel').hidden = byId('clearSel').hidden = n === 0;
+  byId('delSel').querySelector('span').textContent = `Delete ${n}`;
+  byId('delAll').disabled = !messages.length;
+  byId('delAll').hidden = n > 0;
+}
+
+/* Delete mails */
+function confirmDeleteMails(count){
+  const d = byId('confirm'), acc = selectedAccount(), folder = folderName();
+  byId('confirm-title').textContent = count === 1 ? 'Delete 1 mail?' : `Delete ${count} mails?`;
+  byId('confirm-text').textContent = `From ${folder} of ${acc ? acc.user : ''}.`;
+  const inTrash = /trash|deleted/i.test(folder);
+  d.querySelector('input[value=trash]').closest('.choice').hidden = inTrash;
+  d.querySelector(inTrash ? 'input[value=permanent]' : 'input[value=trash]').checked = true;
+  d.returnValue = '';
+  d.showModal();
+  return new Promise(ok => d.addEventListener('close', () => {
+    const v = d.returnValue; d.returnValue = '';
+    ok(v === 'delete' ? d.querySelector('input[name=mode]:checked').value : null);
+  }, {once: true}));
+}
+async function delMails(uids){
+  if(!uids.length) return;
+  const mode = await confirmDeleteMails(uids.length);
+  if(!mode) return;
+  mbStatus('Deleting…');
+  try{
+    const j = await mbApi('delete', {...currentMb(), mode, uids});
+    await loadMails();
+    mbStatus(`${j.count} mail${j.count === 1 ? '' : 's'}: ${j.note}`, 'ok');
+  }catch(e){ mbStatus(e.message, 'err'); }
+}
+
+/* Mail details */
+function showDetails(i){
+  const m = messages[i], d = byId('details');
+  const rows = [['From', m.from], ['To', m.to], ['Date', fullDate(m.date)], ['Size', fmtSize(m.size)], ['Message-ID', m.messageId]].filter(([, v]) => v);
+  byId('details-meta').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  byId('details-subject').textContent = m.unreadable
+    ? 'The mail server could not return the header of this mail. You can still delete it.'
+    : (m.subject + (m.subjectLength > 300 ? `\n\n(Subject has ${m.subjectLength.toLocaleString()} characters. First 300 shown.)` : ''));
+  d.returnValue = '';
+  d.showModal();
+  d.addEventListener('close', () => { const v = d.returnValue; d.returnValue = ''; if(v === 'delete') delMails([m.uid]); }, {once: true});
+}
+
+/* ==================== MANAGE / ADD / EDIT / TEST / DELETE MAILBOXES ==================== */
+const HINTS = {
+  'graph-client': 'App-only Microsoft Graph access. Needs Mail.ReadWrite application permission with admin consent in Entra ID.',
+  'graph-code': 'Browser sign-in as a user. Needs delegated Mail.ReadWrite (+ Mail.ReadWrite.Shared) and the redirect URI below.',
+  'imap-password': 'Standard IMAP over SSL/TLS. Use an app password for Zoho, Gmail, or accounts with 2FA.',
+  'imap-code': 'IMAP XOAUTH2 via browser sign-in. Add the redirect URI below to your OAuth app.',
+  'imap-client': 'App-only IMAP XOAUTH2 (Microsoft). Needs IMAP.AccessAsApp and an Exchange service principal.',
+};
+function connParts(){ const [protocol, auth] = byId('conn').value.split('-'); return {protocol, auth}; }
+function updateManageForm(){
+  const conn = byId('conn').value, {protocol, auth} = connParts();
+  let provider = byId('provider').value;
+  if(protocol === 'graph') provider = 'microsoft';
+  if(conn === 'imap-client' && provider === 'google'){ byId('provider').value = provider = 'microsoft'; }
+  for(const o of byId('provider').options) o.hidden = !!o.dataset.only && o.dataset.only !== conn;
+  for(const el of byId('manageDlg').querySelectorAll('[data-show]')) el.hidden = !el.dataset.show.split(' ').includes(conn);
+  for(const el of byId('manageDlg').querySelectorAll('[data-provider]'))
+    el.hidden = auth === 'password' || el.dataset.provider !== provider;
+  byId('connHint').textContent = HINTS[conn] || '';
+  const editing = !!editingId;
+  byId('secretLabel').textContent = auth === 'code'
+    ? (editing ? 'Client secret (leave blank to keep saved)' : 'Client secret (only for confidential web apps)')
+    : (editing ? 'Client secret (leave blank to keep saved)' : 'Client secret');
+  byId('passLabel').textContent = editing ? 'Password or app password (leave blank to keep saved)' : 'Password or app password';
+  byId('manageSubmit').textContent = auth === 'code' ? (editing ? 'Re-authenticate' : 'Sign in') : (editing ? 'Save changes' : 'Save mailbox');
+  byId('newUser').placeholder = protocol === 'graph' || (provider === 'microsoft' && auth !== 'password') ? 'name@contoso.onmicrosoft.com' : 'name@zoho.com';
+}
+function defaultHost(){
+  const hosts = {microsoft: 'outlook.office365.com', google: 'imap.gmail.com'};
+  const {auth} = connParts();
+  byId('newHost').value = auth === 'password' ? 'imap.zoho.com' : (hosts[byId('provider').value] || byId('newHost').value);
+}
+function openMailboxEditor(acc = null){
+  editingId = acc ? acc.id : null;
+  byId('manageErr').textContent = '';
+  byId('manageForm').reset();
+  byId('redirect').value = location.origin + '/oauth/callback';
+  if(acc){
+    byId('manage-title').textContent = 'Edit mailbox';
+    byId('conn').value = `${acc.protocol}-${acc.auth}`;
+    byId('newUser').value = acc.user || '';
+    if(acc.provider) byId('provider').value = acc.provider;
+    byId('tenant').value = acc.tenant || '';
+    byId('clientId').value = acc.clientId || '';
+    byId('authUrl').value = acc.authUrl || '';
+    byId('tokenUrl').value = acc.tokenUrl || '';
+    byId('scope').value = acc.scope || '';
+    byId('newHost').value = acc.host || 'imap.zoho.com';
+    byId('newPort').value = acc.port || 993;
+    byId('deleteInEditBtn').hidden = !acc.canRemove;
+  } else {
+    byId('manage-title').textContent = 'Add mailbox';
+    byId('conn').value = 'imap-password';
+    byId('newHost').value = 'imap.zoho.com';
+    byId('newPort').value = '993';
+    byId('deleteInEditBtn').hidden = true;
+  }
+  updateManageForm();
+  byId('manageDlg').showModal();
+}
+
+async function confirmAndDeleteMailbox(acc){
+  if(!acc || !acc.canRemove) return;
+  const d = byId('confirmMailboxDel');
+  byId('confirmMbTitle').textContent = `Delete mailbox?`;
+  byId('confirmMbText').textContent = `Remove ${acc.user} (${KIND[acc.protocol + '-' + acc.auth] || acc.protocol}) from SMTP Mailer?`;
+  d.returnValue = '';
+  d.showModal();
+  const ok = await new Promise(res => d.addEventListener('close', () => {
+    const v = d.returnValue; d.returnValue = ''; res(v === 'delete');
+  }, {once: true}));
+  if(!ok) return;
+  try{
+    await mbApi('remove', {id: acc.id});
+    if(byId('manageDlg').open) byId('manageDlg').close();
+    mbStatus(`Removed mailbox ${acc.user}. Emails on the server were not touched.`, 'ok');
+    const wasSelected = byId('account').value === acc.id;
+    await loadAccounts(wasSelected ? null : byId('account').value);
+    if(wasSelected){
+      messages = []; picked.clear(); renderMails();
+      if(accounts.length) await loadMails();
+    }
+  }catch(e){ mbStatus(e.message, 'err'); }
+}
+
+function renderManageList(){
+  const curId = byId('account').value;
+  if(!accounts.length){
+    byId('accList').innerHTML = `<div class="empty" style="padding:28px 12px"><strong>No mailboxes yet</strong>Click "+ Add mailbox" to connect an IMAP or Microsoft Graph mailbox.</div>`;
+    return;
+  }
+  byId('accList').innerHTML = accounts.map(a => `
+    <div class="acc-card ${a.id === curId ? 'active' : ''}" data-acc="${esc(a.id)}">
+      <div class="acc-info">
+        <div class="acc-email">${esc(a.user)}</div>
+        <div class="acc-meta">
+          <span class="badge accent">${esc(KIND[a.protocol + '-' + a.auth] || a.protocol)}</span>
+          ${a.hasPassword ? '<span class="badge good">Connected</span>' : '<span class="badge warn">Needs credentials</span>'}
+          ${a.protocol === 'imap' ? `<span class="mono">${esc(a.host)}:${esc(a.port)}</span>` : ''}
+          ${!a.canRemove ? '<span class="badge">config.properties</span>' : ''}
+        </div>
+        <div class="acc-test-msg" data-test-msg="${esc(a.id)}"></div>
+      </div>
+      <div class="acc-actions">
+        <button type="button" class="btn xs" data-act="use" data-id="${esc(a.id)}">Open</button>
+        <button type="button" class="btn xs" data-act="test" data-id="${esc(a.id)}">Test</button>
+        ${a.canEdit ? `<button type="button" class="btn xs" data-act="edit" data-id="${esc(a.id)}">Edit</button>` : ''}
+        ${a.canRemove ? `<button type="button" class="btn xs danger-text" data-act="del" data-id="${esc(a.id)}">Delete</button>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+byId('manageAllBtn').onclick = () => { renderManageList(); byId('listMailboxesDlg').showModal(); };
+byId('closeListMb').onclick = () => byId('listMailboxesDlg').close();
+byId('doneListMb').onclick = () => byId('listMailboxesDlg').close();
+byId('dlgAddMbBtn').onclick = () => { byId('listMailboxesDlg').close(); openMailboxEditor(null); };
+
+byId('accList').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-act]'); if(!btn) return;
+  const acc = accounts.find(a => a.id === btn.dataset.id); if(!acc) return;
+  const act = btn.dataset.act;
+  if(act === 'use'){
+    byId('account').value = acc.id;
+    syncAccountButtons();
+    byId('listMailboxesDlg').close();
+    await loadFolders();
+    await loadMails();
+  } else if(act === 'edit'){
+    byId('listMailboxesDlg').close();
+    openMailboxEditor(acc);
+  } else if(act === 'del'){
+    await confirmAndDeleteMailbox(acc);
+  } else if(act === 'test'){
+    const msg = byId('accList').querySelector(`[data-test-msg="${CSS.escape(acc.id)}"]`);
+    btn.disabled = true; btn.textContent = 'Testing…';
+    if(msg){ msg.textContent = ''; msg.className = 'acc-test-msg'; }
+    try{
+      const j = await mbApi('test', {account: acc.id});
+      if(msg){ msg.textContent = j.note || 'Connected.'; msg.className = 'acc-test-msg ok'; }
+    }catch(err){
+      if(msg){ msg.textContent = err.message; msg.className = 'acc-test-msg err'; }
+    }finally{ btn.disabled = false; btn.textContent = 'Test'; }
+  }
+});
+
+byId('addMailboxBtn').onclick = () => openMailboxEditor(null);
+byId('editMailboxBtn').onclick = () => { const a = selectedAccount(); if(a && a.canEdit) openMailboxEditor(a); };
+byId('deleteMailboxBtn').onclick = () => { const a = selectedAccount(); if(a && a.canRemove) confirmAndDeleteMailbox(a); };
+byId('deleteInEditBtn').onclick = () => { const a = accounts.find(x => x.id === editingId); if(a) confirmAndDeleteMailbox(a); };
+
+byId('conn').onchange = () => { updateManageForm(); if(!editingId) defaultHost(); };
+byId('provider').onchange = () => { updateManageForm(); if(!editingId) defaultHost(); };
+byId('copyRedirect').onclick = async () => {
+  try{ await navigator.clipboard.writeText(byId('redirect').value); byId('copyRedirect').textContent = 'Copied'; }
+  catch{ byId('redirect').select(); }
+  setTimeout(() => byId('copyRedirect').textContent = 'Copy', 1500);
+};
+byId('manageCancel').onclick = () => byId('manageDlg').close();
+byId('manageCloseX').onclick = () => byId('manageDlg').close();
+
+byId('manageForm').onsubmit = async e => {
+  e.preventDefault();
+  byId('manageErr').textContent = '';
+  const {protocol, auth} = connParts();
+  const f = {
+    originalId: editingId || '',
+    user: byId('newUser').value.trim(), protocol, auth,
+    provider: protocol === 'graph' ? 'microsoft' : byId('provider').value,
+    tenant: byId('tenant').value.trim(), clientId: byId('clientId').value.trim(),
+    clientSecret: byId('clientSecret').value, authUrl: byId('authUrl').value.trim(),
+    tokenUrl: byId('tokenUrl').value.trim(), scope: byId('scope').value.trim(),
+    host: byId('newHost').value.trim(), port: +byId('newPort').value || 993,
+    password: byId('newPass').value, redirectUri: byId('redirect').value,
+  };
+  if(f.auth === 'code'){
+    const win = window.open('', '_blank');
+    try{
+      const j = await mbApi('oauth/start', f);
+      if(win){ win.location.href = j.url; mbStatus('Finish the sign-in in the new tab…'); }
+      else { byId('manageErr').innerHTML = `Pop-up blocked. <a href="${esc(j.url)}" target="_blank" rel="opener">Open sign-in page</a>.`; }
+    }catch(err){ if(win) win.close(); byId('manageErr').textContent = err.message; }
+    return;
+  }
+  try{
+    const j = await mbApi('save', f);
+    byId('manageDlg').close();
+    mbStatus(`Mailbox ${f.user} saved. Loading folders…`, 'ok');
+    await loadAccounts(j.id);
+    await loadMails();
+  }catch(err){ byId('manageErr').textContent = err.message; }
+};
+
+try{
+  new BroadcastChannel('mailboxes').onmessage = async ({data}) => {
+    if(data?.type !== 'mailbox-oauth') return;
+    if(!data.ok){
+      if(byId('manageDlg').open) byId('manageErr').textContent = data.message;
+      else mbStatus(data.message, 'err');
+      return;
+    }
+    if(byId('manageDlg').open) byId('manageDlg').close();
+    mbStatus(data.message, 'ok');
+    await loadAccounts(data.id);
+    await loadMails();
+  };
+}catch{}
+
+/* Upload .eml (IMAP) or Send .eml (Graph) */
+const toB64 = file => new Promise((ok, fail) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(',')[1] || '');
+  r.onerror = () => fail(r.error);
+  r.readAsDataURL(file);
+});
+byId('upload').onclick = () => {
+  const acc = selectedAccount();
+  if(!acc) return;
+  if(acc.protocol === 'graph'){
+    byId('graphErr').textContent = '';
+    byId('graphSendForm').reset();
+    byId('graphSendDlg').showModal();
+    return;
+  }
+  byId('uploadFile').value = '';
+  byId('uploadFile').click();
+};
+byId('uploadFile').onchange = async () => {
+  const files = [...byId('uploadFile').files]; if(!files.length) return;
+  mbStatus(`Uploading ${files.length} file${files.length === 1 ? '' : 's'}…`);
+  try{
+    const emls = await Promise.all(files.map(toB64));
+    const j = await mbApi('append', {...currentMb(), emls});
+    await loadMails();
+    mbStatus(`${j.count} mail${j.count === 1 ? '' : 's'}: ${j.note}`, 'ok');
+  }catch(e){ mbStatus(e.message, 'err'); }
+};
+byId('graphCancel').onclick = () => byId('graphSendDlg').close();
+byId('graphSendClose').onclick = () => byId('graphSendDlg').close();
+byId('graphSendForm').onsubmit = async e => {
+  e.preventDefault();
+  byId('graphErr').textContent = '';
+  const to = byId('graphTo').value.trim();
+  const files = [...byId('graphFiles').files];
+  if(!to){ byId('graphErr').textContent = 'Enter a recipient address.'; return; }
+  if(!files.length){ byId('graphErr').textContent = 'Choose at least one .eml file.'; return; }
+  const btn = byId('graphSubmit'); btn.disabled = true; btn.textContent = 'Sending…';
+  try{
+    const emls = await Promise.all(files.map(toB64));
+    const j = await mbApi('send-mime', {account: byId('account').value, to, emls});
+    byId('graphSendDlg').close();
+    mbStatus(j.note || `Sent ${j.count} mail(s).`, 'ok');
+  }catch(err){ byId('graphErr').textContent = err.message; }
+  finally{ btn.disabled = false; btn.textContent = 'Send .eml'; }
+};
+
+/* Mailbox table events */
+byId('load').onclick = loadMails;
+byId('account').onchange = async () => {
+  syncAccountButtons();
+  messages = []; picked.clear(); renderMails();
+  byId('count').textContent = 'Loading folders…';
+  await loadFolders();
+  byId('count').textContent = 'Click Load to fetch mails.';
+};
+byId('folder').onchange = loadMails;
+byId('mailSearch').addEventListener('input', renderMails);
+byId('rows').addEventListener('change', e => {
+  if(!e.target.classList.contains('pick')) return;
+  e.target.checked ? picked.add(e.target.value) : picked.delete(e.target.value);
+  e.target.closest('tr').classList.toggle('picked', e.target.checked);
+  syncSelection();
+});
+byId('rows').addEventListener('click', e => {
+  const del1 = e.target.closest('.del1'); if(del1) return delMails([del1.dataset.uid]);
+  const open = e.target.closest('.open-mail'); if(open) showDetails(+open.dataset.i);
+});
+byId('checkAll').onchange = e => {
+  const vis = visibleMessages();
+  if(e.target.checked) vis.forEach(({m}) => picked.add(m.uid));
+  else vis.forEach(({m}) => picked.delete(m.uid));
+  renderMails();
+};
+byId('clearSel').onclick = () => { picked.clear(); renderMails(); };
+byId('delSel').onclick = () => delMails([...picked]);
+byId('delAll').onclick = () => delMails(messages.map(m => m.uid));
+
+/* Light-dismiss fallback for browsers without closedby */
+if(!('closedBy' in HTMLDialogElement.prototype)){
+  const outside = (e, d) => { const r = d.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  for(const d of document.querySelectorAll('dialog[closedby="any"]')){
+    let down = false;
+    d.addEventListener('pointerdown', e => { down = outside(e, d); });
+    d.addEventListener('pointerup', e => { if(down && outside(e, d)) d.close(); });
+  }
+}
+
+/* ==================== BOOT ==================== */
+loadDefaults(true);
+setView(location.pathname, false);
+</script>
+</body>
+</html>

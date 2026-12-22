@@ -1,0 +1,10 @@
+services:
+  smtp-mailer:
+    build: .
+    ports:
+      - "127.0.0.1:6570:6570"
+    environment:
+      - SMTP_MAILER_DATA_DIR=/app/data
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

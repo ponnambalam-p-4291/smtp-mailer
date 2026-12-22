@@ -1,0 +1,23 @@
+# Build output & caches
+target/
+dependency-reduced-pom.xml
+webapp/__pycache__/
+webapp/logs/
+*.pyc
+.DS_Store
+
+# Local configs, OAuth tokens, and saved mailbox credentials (never commit)
+.oauth-token.properties
+oauth-token.properties
+config.properties
+message.properties
+webapp/mailboxes.json
+webapp/mailboxes.tmp
+
+# Local test artifacts & environment-specific samples
+*.eml
+xss-filename-test/
+sample/*config.properties
+sample/from-envelope-test.properties
+.github/modernize/
+data/
