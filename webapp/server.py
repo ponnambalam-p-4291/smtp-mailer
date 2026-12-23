@@ -31,6 +31,7 @@ import imap_mailbox as mailbox_api
 import py_smtp
 
 FROZEN = getattr(sys, "frozen", False)
+DESKTOP_MODE = False
 if FROZEN:
     _MEI = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
     WEBAPP = (_MEI / "webapp") if (_MEI / "webapp" / "index.html").exists() else _MEI
@@ -154,6 +155,7 @@ def defaults() -> dict:
             "hasJava": False if FROZEN else bool(java_bin()),
             "hasBuild": has_build(),
             "platform": platform.system(),
+            "desktop": DESKTOP_MODE,
         },
     }
 
@@ -429,6 +431,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self._send(404, json.dumps({"error": "not found"}))
 
     def do_POST(self):
+        if self.path == "/api/open-external":
+            length = int(self.headers.get("Content-Length", 0))
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except json.JSONDecodeError:
+                return self._send(400, json.dumps({"ok": False, "error": "Bad JSON"}))
+            url = (body.get("url") or "").strip()
+            if not url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+                return self._send(400, json.dumps({"ok": False, "error": "Disallowed URL scheme"}))
+            opened = webbrowser.open(url)
+            return self._send(200, json.dumps({"ok": bool(opened)}))
         if self.path == "/api/config/save":
             length = int(self.headers.get("Content-Length", 0))
             try:
@@ -481,6 +494,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
 class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
+
+
+def configure_data_dir(data_dir: str | Path | None) -> Path:
+    global DATA_DIR, CONFIG_FILE, MESSAGE_FILE
+    if data_dir:
+        DATA_DIR = Path(data_dir).expanduser().resolve()
+        CONFIG_FILE = DATA_DIR / "config.properties"
+        MESSAGE_FILE = DATA_DIR / "message.properties"
+        mailbox_api.set_store(DATA_DIR / "mailboxes.json")
+    return CONFIG_FILE.parent
 
 
 def _already_running(host: str, port: int) -> bool:

@@ -17,12 +17,12 @@ The UI opens automatically at `http://127.0.0.1:6570/`.
 
 ### Sharing with colleagues
 
-1. **Standalone native executable (easiest — zero Python, Java, or Docker required)**:
-   - Download the binary for your OS from [**GitHub Releases**](https://github.com/ponnambalam-p-4291/smtp-mailer/releases):
-     - **Windows**: `smtp-mailer-windows-x64.exe` (double-click)
-     - **macOS**: `smtp-mailer-macos-arm64` (`chmod +x` and run)
-     - **Linux**: `smtp-mailer-linux-x64` (`chmod +x` and run)
-   - Opens `http://127.0.0.1:6570/` automatically and saves configs/mailboxes locally in `~/.smtp-mailer/`.
+1. **Native Desktop App (easiest — zero Python, Java, or Docker required)**:
+   - Download from [**GitHub Releases**](https://github.com/ponnambalam-p-4291/smtp-mailer/releases):
+     - **Windows**: `SMTP-Mailer-windows-x64.exe` (double-click — opens in native Edge WebView2)
+     - **macOS**: `SMTP-Mailer-macos-arm64.zip` (unzip & drag `SMTP Mailer.app` to `/Applications` — opens in native WKWebView)
+     - **Linux**: `SMTP-Mailer-linux-x64` (`chmod +x` and run — opens in native WebKitGTK, or browser fallback)
+   - Saves configs, mailboxes, and drafts locally in `~/.smtp-mailer/`.
    - Build locally anytime with `python3 scripts/build-standalone.py --smoke-test`.
 2. **Source / ZIP share (Python 3 only)**: Colleagues clone or unzip the repo and double-click `start.bat` (Windows), `start.command` (macOS), or run `./start.sh` (Linux). No `pip install`, no Maven, and no JDK required.
 3. **Docker (identical on Windows / macOS / Linux)**: Run `docker compose up` — persists saved config and mailboxes under `./data/`.

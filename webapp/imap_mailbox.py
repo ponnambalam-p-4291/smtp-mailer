@@ -299,6 +299,7 @@ def remove_account(form: dict) -> dict:
 
 _TOKENS = {}        # account id -> (access token, expiry epoch)
 _PENDING = {}       # state -> {"acc": {...}, "verifier": str, "redirect": str, "secret": str, "at": float}
+_OAUTH_RESULTS = {} # state -> {"ok": bool, "id": str, "message": str, "at": float}
 
 
 def _endpoints(acc: dict) -> dict:
@@ -387,6 +388,8 @@ def oauth_start(form: dict) -> dict:
     now = time.time()
     for k in [k for k, v in _PENDING.items() if now - v["at"] > PENDING_TTL]:
         _PENDING.pop(k, None)
+    for k in [k for k, v in _OAUTH_RESULTS.items() if now - v["at"] > PENDING_TTL]:
+        _OAUTH_RESULTS.pop(k, None)
     state = secrets.token_urlsafe(24)
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
@@ -401,22 +404,39 @@ def oauth_start(form: dict) -> dict:
               "scope": ep["scope"], "state": state, "code_challenge": challenge,
               "code_challenge_method": "S256", "login_hint": acc["user"]}
     params.update(ep["extra"])
-    return {"ok": True, "url": ep["auth"] + "?" + urllib.parse.urlencode(params), "id": acc_id}
+    return {"ok": True, "url": ep["auth"] + "?" + urllib.parse.urlencode(params), "id": acc_id, "state": state}
+
+
+def oauth_status(form: dict) -> dict:
+    """Poll whether a browser sign-in flow has completed (used by desktop WebView)."""
+    state = (form.get("state") or "").strip()
+    if not state:
+        return {"ok": True, "done": False}
+    res = _OAUTH_RESULTS.pop(state, None)
+    if res:
+        return {"ok": True, "done": True, "success": res["ok"], "id": res["id"], "message": res["message"]}
+    return {"ok": True, "done": False}
 
 
 def oauth_callback(query: str) -> str:
     """Finish a browser sign-in; returns a small HTML page for the sign-in tab."""
     q = urllib.parse.parse_qs(query)
     state = (q.get("state") or [""])[0]
+
+    def finish(ok: bool, text: str, acc_id: str = "") -> str:
+        if state:
+            _OAUTH_RESULTS[state] = {"ok": ok, "id": acc_id, "message": text, "at": time.time()}
+        return _callback_page(ok, text, acc_id)
+
     pending = _PENDING.pop(state, None)
     if not pending or time.time() - pending["at"] > PENDING_TTL:
-        return _callback_page(False, "The sign-in expired or is unknown. Start it again from the Mailboxes page.")
+        return finish(False, "The sign-in expired or is unknown. Start it again from the Mailboxes page.")
     if q.get("error"):
         desc = (q.get("error_description") or q.get("error"))[0]
-        return _callback_page(False, f"The provider refused the sign-in: {desc[:400]}")
+        return finish(False, f"The provider refused the sign-in: {desc[:400]}")
     code = (q.get("code") or [""])[0]
     if not code:
-        return _callback_page(False, "No authorization code came back.")
+        return finish(False, "No authorization code came back.")
     acc = pending["acc"]
     ep = _endpoints(acc)
     form = {"grant_type": "authorization_code", "code": code, "redirect_uri": pending["redirect"],
@@ -426,10 +446,10 @@ def oauth_callback(query: str) -> str:
     try:
         j = _http("POST", ep["token"], form=form)
     except MailboxError as e:
-        return _callback_page(False, str(e))
+        return finish(False, str(e))
     if not j.get("refresh_token"):
-        return _callback_page(False, "The provider gave no refresh token. Make sure the scope includes "
-                                     "offline_access (Microsoft) or access_type=offline (Google).")
+        return finish(False, "The provider gave no refresh token. Make sure the scope includes "
+                             "offline_access (Microsoft) or access_type=offline (Google).")
     acc_id = _account_id(acc["user"], acc["protocol"], acc["auth"])
     original_id = pending.get("originalId") or ""
     acc.update({"refreshToken": j["refresh_token"], "clientSecret": pending["secret"]})
@@ -442,7 +462,7 @@ def oauth_callback(query: str) -> str:
         _save_store(data)
     if j.get("access_token"):
         _TOKENS[acc_id] = (j["access_token"], time.time() + int(j.get("expires_in") or 3600))
-    return _callback_page(True, f"{acc['user']} is connected. You can close this tab.", acc_id)
+    return finish(True, f"{acc['user']} is connected. You can close this tab and return to SMTP Mailer.", acc_id)
 
 
 def _callback_page(ok: bool, text: str, acc_id: str = "") -> str:
@@ -901,6 +921,8 @@ def handle(path: str, form: dict, load_props, config_path: Path) -> dict:
             return test_account(load_props, config_path, form)
         if path == "/api/mailbox/oauth/start":
             return oauth_start(form)
+        if path == "/api/mailbox/oauth/status":
+            return oauth_status(form)
         if path == "/api/mailbox/folders":
             return list_folders(load_props, config_path, form)
         if path == "/api/mailbox/list":

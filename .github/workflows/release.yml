@@ -1,4 +1,4 @@
-name: Build & Release Standalone Executables
+name: Build & Release Desktop App
 
 on:
   push:
@@ -20,16 +20,19 @@ jobs:
         include:
           - os: windows-latest
             label: Windows x64
-            name: smtp-mailer-windows-x64
-            ext: .exe
+            name: SMTP-Mailer-windows-x64
+            artifact: dist/SMTP-Mailer-windows-x64.exe
+            extra_args: ''
           - os: macos-latest
             label: macOS arm64
-            name: smtp-mailer-macos-arm64
-            ext: ''
+            name: SMTP-Mailer-macos-arm64
+            artifact: dist/SMTP-Mailer-macos-arm64.zip
+            extra_args: '--zip'
           - os: ubuntu-latest
             label: Linux x64
-            name: smtp-mailer-linux-x64
-            ext: ''
+            name: SMTP-Mailer-linux-x64
+            artifact: dist/SMTP-Mailer-linux-x64
+            extra_args: ''
 
     steps:
       - name: Checkout repository
@@ -40,17 +43,32 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install PyInstaller
-        run: python -m pip install --upgrade pip pyinstaller
+      - name: Install Linux WebKitGTK build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gir1.2-webkit2-4.1 libgirepository1.0-dev libcairo2-dev pkg-config python3-dev
 
-      - name: Build & smoke-test standalone binary
-        run: python scripts/build-standalone.py --name "${{ matrix.name }}" --smoke-test
+      - name: Install PyInstaller & pywebview
+        run: |
+          python -m pip install --upgrade pip pyinstaller pywebview
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            python -m pip install pycairo PyGObject
+          fi
+        shell: bash
+
+      - name: Build & smoke-test desktop app
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if [[ ! "$VER" =~ ^[0-9]+\.[0-9]+ ]]; then VER="0.2.0"; fi
+          python scripts/build-standalone.py --name "${{ matrix.name }}" --version "$VER" ${{ matrix.extra_args }} --smoke-test
+        shell: bash
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: dist/${{ matrix.name }}${{ matrix.ext }}
+          path: ${{ matrix.artifact }}
           if-no-files-found: error
 
   release:
@@ -68,7 +86,7 @@ jobs:
       - name: Ensure Unix binaries are executable & generate checksums
         run: |
           cd release-assets
-          chmod +x smtp-mailer-macos-* smtp-mailer-linux-* || true
+          chmod +x SMTP-Mailer-linux-* || true
           sha256sum * > SHA256SUMS.txt
           ls -lh
 
@@ -78,14 +96,14 @@ jobs:
           name: SMTP Mailer ${{ github.ref_name }}
           generate_release_notes: true
           body: |
-            ### Standalone Executables (Zero Python / Java / Docker required)
+            ### Native Desktop App (Zero Python / Java / Docker required)
 
-            Download the binary for your OS and run it — it starts locally at `http://127.0.0.1:6570/` and opens your browser automatically:
+            Opens directly in a native OS window (`WKWebView` on macOS, `WebView2` on Windows, `WebKitGTK` on Linux — no Electron bloat):
 
-            - **Windows**: `smtp-mailer-windows-x64.exe` (double-click to run)
-            - **macOS (Apple Silicon)**: `smtp-mailer-macos-arm64` (`chmod +x` and run; if Gatekeeper prompts on first launch, right-click → Open or run `xattr -d com.apple.quarantine ./smtp-mailer-macos-arm64`)
-            - **Linux (x64)**: `smtp-mailer-linux-x64` (`chmod +x ./smtp-mailer-linux-x64 && ./smtp-mailer-linux-x64`)
+            - **Windows**: Download `SMTP-Mailer-windows-x64.exe` and double-click to launch.
+            - **macOS (Apple Silicon)**: Download `SMTP-Mailer-macos-arm64.zip`, unzip, and drag **`SMTP Mailer.app`** into `/Applications`. *(First launch: if Gatekeeper prompts, right-click → Open or run `xattr -dr com.apple.quarantine "/Applications/SMTP Mailer.app"`.)*
+            - **Linux (`x64`)**: Download `SMTP-Mailer-linux-x64`, run `chmod +x SMTP-Mailer-linux-x64 && ./SMTP-Mailer-linux-x64`.
 
-            Saved SMTP defaults (`config.properties`) and mailbox connections (`mailboxes.json`) are stored locally in `~/.smtp-mailer/` (or pass `--data-dir <path>`).
+            Saved SMTP defaults (`config.properties`), mailbox connections (`mailboxes.json`), and UI drafts persist locally in `~/.smtp-mailer/` (or pass `--data-dir <path>`).
           files: |
             release-assets/*

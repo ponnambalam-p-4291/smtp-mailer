@@ -1192,6 +1192,7 @@ let mode = 'BASIC';
 let composeMode = 'write';   // 'write' | 'eml'
 let emlB64 = null, emlName = null, emlSize = 0;
 let defaultsData = null;
+let isDesktopApp = false;
 
 function setSubtab(name){
   document.querySelectorAll('.subtab').forEach(b => {
@@ -1475,6 +1476,7 @@ function fill(data){
     sp.textContent = hs[sp.dataset.secret] ? 'saved · leave blank to keep' : '';
   });
   const rt = data.runtime || {};
+  isDesktopApp = !!rt.desktop || typeof window.pywebview !== 'undefined';
   const eng = rt.engine === 'python' ? 'Python SMTP' : 'Java';
   byId('jartext').textContent = `127.0.0.1:${location.port || '80'} · ${eng}`;
   byId('jardot').className = 'status-dot';
@@ -2164,6 +2166,36 @@ byId('copyRedirect').onclick = async () => {
 byId('manageCancel').onclick = () => byId('manageDlg').close();
 byId('manageCloseX').onclick = () => byId('manageDlg').close();
 
+let oauthPollTimer = null;
+function stopOauthPoll(){ if(oauthPollTimer){ clearInterval(oauthPollTimer); oauthPollTimer = null; } }
+function startOauthPoll(state){
+  stopOauthPoll();
+  if(!state) return;
+  const started = Date.now();
+  oauthPollTimer = setInterval(async () => {
+    if(Date.now() - started > 5 * 60 * 1000){ stopOauthPoll(); return; }
+    try{
+      const r = await mbApi('oauth/status', {state});
+      if(!r.done) return;
+      stopOauthPoll();
+      await handleOauthDone({ok: r.success, id: r.id, message: r.message});
+    }catch{}
+  }, 1200);
+}
+async function handleOauthDone(data){
+  stopOauthPoll();
+  if(!data.ok){
+    if(byId('manageDlg').open) byId('manageErr').textContent = data.message;
+    else mbStatus(data.message, 'err');
+    return;
+  }
+  if(byId('manageDlg').open) byId('manageDlg').close();
+  mbStatus(data.message, 'ok');
+  loadedKey = '';
+  await loadAccounts(data.id);
+  await loadMails();
+}
+
 byId('manageForm').onsubmit = async e => {
   e.preventDefault();
   byId('manageErr').textContent = '';
@@ -2179,11 +2211,23 @@ byId('manageForm').onsubmit = async e => {
     password: byId('newPass').value, redirectUri: byId('redirect').value,
   };
   if(f.auth === 'code'){
+    if(isDesktopApp){
+      try{
+        const j = await mbApi('oauth/start', f);
+        const op = await fetch('/api/open-external', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url: j.url})});
+        const oj = await op.json();
+        if(!oj.ok) throw new Error('Could not open system browser.');
+        byId('manageErr').textContent = '';
+        mbStatus('Finish sign-in in your browser — SMTP Mailer will update automatically…');
+        startOauthPoll(j.state);
+      }catch(err){ byId('manageErr').textContent = err.message; }
+      return;
+    }
     const win = window.open('', '_blank');
     try{
       const j = await mbApi('oauth/start', f);
-      if(win){ win.location.href = j.url; mbStatus('Finish the sign-in in the new tab…'); }
-      else { byId('manageErr').innerHTML = `Pop-up blocked. <a href="${esc(j.url)}" target="_blank" rel="opener">Open sign-in page</a>.`; }
+      if(win){ win.location.href = j.url; mbStatus('Finish the sign-in in the new tab…'); startOauthPoll(j.state); }
+      else { byId('manageErr').innerHTML = `Pop-up blocked. <a href="${esc(j.url)}" target="_blank" rel="opener">Open sign-in page</a>.`; startOauthPoll(j.state); }
     }catch(err){ if(win) win.close(); byId('manageErr').textContent = err.message; }
     return;
   }
@@ -2200,16 +2244,7 @@ byId('manageForm').onsubmit = async e => {
 try{
   new BroadcastChannel('mailboxes').onmessage = async ({data}) => {
     if(data?.type !== 'mailbox-oauth') return;
-    if(!data.ok){
-      if(byId('manageDlg').open) byId('manageErr').textContent = data.message;
-      else mbStatus(data.message, 'err');
-      return;
-    }
-    if(byId('manageDlg').open) byId('manageDlg').close();
-    mbStatus(data.message, 'ok');
-    loadedKey = '';
-    await loadAccounts(data.id);
-    await loadMails();
+    await handleOauthDone(data);
   };
 }catch{}
 
