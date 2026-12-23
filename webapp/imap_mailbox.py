@@ -846,21 +846,24 @@ MAX_GRAPH_MIME = 3 * 1024 * 1024    # Graph sendMail with MIME: request limit is
 
 
 def _set_recipient(raw: bytes, to: str, frm: str = "") -> bytes:
-    """Replace To, Cc and Bcc with one To header (and From/Sender with frm, if given). Other header bytes stay."""
+    """Replace To, Cc, Bcc, and Message-ID (and From/Sender with frm, if given). Other header bytes stay."""
     raw = raw.replace(b"\r\n", b"\n")
     head, sep, body = raw.partition(b"\n\n")
+    drop = (b"to", b"cc", b"bcc", b"from", b"sender", b"reply-to", b"message-id") if frm else (b"to", b"cc", b"bcc", b"message-id")
     out, skip = [], False
     for line in head.split(b"\n"):
         if line[:1] in (b" ", b"\t"):
             if not skip:
                 out.append(line)
             continue
-        skip = line.split(b":", 1)[0].strip().lower() in ((b"to", b"cc", b"bcc", b"from", b"sender", b"reply-to") if frm else (b"to", b"cc", b"bcc"))
+        skip = line.split(b":", 1)[0].strip().lower() in drop
         if not skip:
             out.append(line)
     if frm:
         out.append(b"From: " + frm.encode())
     out.append(b"To: " + to.encode())
+    dom = frm.rsplit("@", 1)[-1].strip() if "@" in frm else "smtp-mailer.local"
+    out.append(b"Message-ID: " + email.utils.make_msgid(domain=dom).encode("ascii"))
     return (b"\n".join(out) + b"\n\n" + body).replace(b"\n", b"\r\n")
 
 

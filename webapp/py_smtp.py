@@ -121,8 +121,9 @@ def _prepare_raw_eml(raw: bytes, form: dict, cfg: dict) -> tuple[bytes, str, lis
     orig_to = _header_value(logical, "to")
     orig_cc = _header_value(logical, "cc")
     orig_bcc = _header_value(logical, "bcc")
+    orig_msgid = _header_value(logical, "message-id")
 
-    drop = {b"bcc"}  # never transmit Bcc header on the wire
+    drop = {b"bcc", b"message-id"}  # never transmit Bcc; always randomize Message-ID per send
     if ov_from:
         drop.add(b"from")
     if ov_to:
@@ -146,6 +147,19 @@ def _prepare_raw_eml(raw: bytes, form: dict, cfg: dict) -> tuple[bytes, str, lis
         kept.append(b"Cc: " + ", ".join(ov_cc).encode("utf-8"))
     if ov_reply:
         kept.append(b"Reply-To: " + ov_reply.encode("utf-8"))
+
+    # Generate a fresh unique Message-ID on every send (preserve original domain if valid)
+    msgid_domain = "smtp-mailer.local"
+    if "@" in orig_msgid:
+        dom = orig_msgid.rsplit("@", 1)[-1].strip().rstrip(">").strip()
+        if dom and all(c.isalnum() or c in ".-" for c in dom):
+            msgid_domain = dom
+    elif "@" in (ov_from or orig_from):
+        _, parsed_addr = email.utils.parseaddr(ov_from or orig_from)
+        if "@" in parsed_addr:
+            msgid_domain = parsed_addr.rsplit("@", 1)[-1].strip()
+    new_msgid = email.utils.make_msgid(domain=msgid_domain)
+    kept.append(b"Message-ID: " + new_msgid.encode("ascii"))
 
     rebuilt = eol.join(kept) + eol + eol + body
 

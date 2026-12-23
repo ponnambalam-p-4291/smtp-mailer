@@ -268,9 +268,11 @@ public final class SmtpMailer {
         String origCc = headerValue(logical, "cc");
         String origBcc = headerValue(logical, "bcc");
         String origFrom = headerValue(logical, "from");
+        String origMsgId = headerValue(logical, "message-id");
 
         java.util.Set<String> drop = new java.util.HashSet<String>();
         drop.add("bcc");                        // never transmit Bcc
+        drop.add("message-id");                 // always randomize Message-ID per send
         if (ovFrom)  drop.add("from");
         if (ovTo)    drop.add("to");
         if (ovCc)    drop.add("cc");
@@ -286,6 +288,14 @@ public final class SmtpMailer {
         if (ovTo)    kept.add("To: " + String.join(", ", args.to));
         if (ovCc)    kept.add("Cc: " + String.join(", ", args.cc));
         if (ovReply) kept.add("Reply-To: " + args.replyTo);
+        String msgIdDomain = "smtp-mailer.local";
+        if (origMsgId != null && origMsgId.contains("@")) {
+            String dom = origMsgId.substring(origMsgId.lastIndexOf('@') + 1).replace(">", "").trim();
+            if (!dom.isEmpty() && dom.matches("[A-Za-z0-9.-]+")) {
+                msgIdDomain = dom;
+            }
+        }
+        kept.add("Message-ID: <" + java.util.UUID.randomUUID() + "@" + msgIdDomain + ">");
 
         String newHeaderBlock = String.join(eol, kept) + eol + eol;  // terminate last header + blank line
         byte[] headerBytes = newHeaderBlock.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
