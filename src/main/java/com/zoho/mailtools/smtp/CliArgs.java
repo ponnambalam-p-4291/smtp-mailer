@@ -19,6 +19,11 @@ import java.util.Map;
  *   --envelope-from a@x.com SMTP envelope MAIL FROM (return-path); SPF checks this
  *   --raw-from              write --from into the From: header verbatim (no validation)
  *   --reply-to a@x.com      Reply-To address
+ *   --in-reply-to &lt;id&gt;     In-Reply-To header (e.g. &lt;msg-id@example.com&gt;)
+ *   --references &lt;ids&gt;     References header
+ *   --message-id &lt;id&gt;      Custom Message-ID header (overrides auto-generation)
+ *   -H, --header "K: V"     Set/override any header; repeatable
+ *   --remove-header Name    Remove a header (useful in --eml mode); repeatable
  *   --subject "..."         subject
  *   --subject-file f.txt    read subject from a file (first line)
  *   --body "..."            inline body text
@@ -51,6 +56,13 @@ public final class CliArgs {
     /** Set the From: header literally, bypassing RFC address validation (testing). */
     public boolean rawFrom = false;
     public String replyTo;
+    public String inReplyTo;
+    public String references;
+    public String messageId;
+    /** Custom headers to set/override (insertion order, deduplicated case-insensitively). */
+    public final Map<String, String> customHeaders = new LinkedHashMap<String, String>();
+    /** Header names to strip (case-insensitive). */
+    public final List<String> removeHeaders = new ArrayList<String>();
     public String subject;
     public String subjectFile;
     public String body;
@@ -84,6 +96,16 @@ public final class CliArgs {
                 a.rawFrom = true;
             } else if (arg.equals("--reply-to")) {
                 a.replyTo = next(args, ++i, arg);
+            } else if (arg.equals("--in-reply-to")) {
+                a.inReplyTo = next(args, ++i, arg);
+            } else if (arg.equals("--references")) {
+                a.references = next(args, ++i, arg);
+            } else if (arg.equals("--message-id")) {
+                a.messageId = next(args, ++i, arg);
+            } else if (arg.equals("-H") || arg.equals("--header")) {
+                addHeader(a, next(args, ++i, arg));
+            } else if (arg.equals("--remove-header")) {
+                a.removeHeaders.add(validateHeaderName(next(args, ++i, arg)));
             } else if (arg.equals("--subject")) {
                 a.subject = next(args, ++i, arg);
             } else if (arg.equals("--subject-file")) {
@@ -112,14 +134,24 @@ public final class CliArgs {
         if (config == null) {
             throw new IllegalArgumentException("--config is required");
         }
+        if (inReplyTo != null)  validateHeaderValue("In-Reply-To", inReplyTo);
+        if (references != null) validateHeaderValue("References", references);
+        if (messageId != null)  validateHeaderValue("Message-ID", messageId);
+        for (Map.Entry<String, String> e : customHeaders.entrySet()) {
+            validateHeaderName(e.getKey());
+            validateHeaderValue(e.getKey(), e.getValue());
+        }
+        for (String name : removeHeaders) {
+            validateHeaderName(name);
+        }
         // In eml mode the message (recipients, subject, body) comes from the eml file;
-        // the address flags only override its headers, so none of them is required.
+        // the address and header flags only override its headers, so none of them is required.
         if (eml != null) {
             if (body != null || bodyFile != null || subject != null || subjectFile != null
                     || !attachments.isEmpty() || !inlineImages.isEmpty() || html) {
                 throw new IllegalArgumentException(
                         "--eml sends a complete message; body/subject/attach/inline/html cannot be combined with it "
-                        + "(only --from/--to/--cc/--bcc/--reply-to/--envelope-from override its headers)");
+                        + "(only --from/--to/--cc/--bcc/--reply-to/--envelope-from and header flags override its headers)");
             }
             return;
         }
@@ -157,6 +189,23 @@ public final class CliArgs {
         if (envelopeFrom == null)  envelopeFrom = trimToNull(p.getProperty("envelope.from"));
         if (!rawFrom)              rawFrom = Boolean.parseBoolean(p.getProperty("from.raw", "false"));
         if (replyTo == null)       replyTo = trimToNull(p.getProperty("reply.to"));
+        if (inReplyTo == null)     inReplyTo = trimToNull(p.getProperty("in.reply.to"));
+        if (references == null)    references = trimToNull(p.getProperty("references"));
+        if (messageId == null)     messageId = trimToNull(p.getProperty("message.id"));
+        for (String key : p.stringPropertyNames()) {
+            if (key.startsWith("header.") && key.length() > "header.".length()) {
+                String hname = key.substring("header.".length()).trim();
+                String hval = p.getProperty(key);
+                if (!hname.isEmpty() && hval != null && !hasHeaderIgnoreCase(customHeaders, hname)) {
+                    putHeaderIgnoreCase(customHeaders, validateHeaderName(hname), hval.trim());
+                }
+            }
+        }
+        if (removeHeaders.isEmpty()) {
+            for (String h : split(p.getProperty("remove.headers", ""))) {
+                removeHeaders.add(validateHeaderName(h));
+            }
+        }
         if (subject == null)       subject = trimToNull(p.getProperty("subject"));
         if (subjectFile == null)   subjectFile = trimToNull(p.getProperty("subject.file"));
         if (body == null)          body = blankToNull(p.getProperty("body"));
@@ -177,6 +226,48 @@ public final class CliArgs {
 
     private static String blankToNull(String s) {
         return (s == null || s.trim().isEmpty()) ? null : s;
+    }
+
+    public static String validateHeaderName(String name) {
+        String n = name == null ? "" : name.trim();
+        if (n.isEmpty() || !n.matches("[A-Za-z0-9-]+")) {
+            throw new IllegalArgumentException("Invalid header name: '" + name + "' (use letters, digits, hyphens only)");
+        }
+        return n;
+    }
+
+    public static String validateHeaderValue(String name, String value) {
+        if (value == null) return "";
+        if (value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
+            throw new IllegalArgumentException("Header '" + name + "' value must not contain CR or LF");
+        }
+        return value;
+    }
+
+    private static void addHeader(CliArgs a, String spec) {
+        int colon = spec.indexOf(':');
+        if (colon <= 0) {
+            throw new IllegalArgumentException("Invalid --header format (expected 'Name: Value'): " + spec);
+        }
+        String name = validateHeaderName(spec.substring(0, colon));
+        String val = validateHeaderValue(name, spec.substring(colon + 1).trim());
+        putHeaderIgnoreCase(a.customHeaders, name, val);
+    }
+
+    public static boolean hasHeaderIgnoreCase(Map<String, String> map, String name) {
+        for (String k : map.keySet()) {
+            if (k.equalsIgnoreCase(name)) return true;
+        }
+        return false;
+    }
+
+    public static void putHeaderIgnoreCase(Map<String, String> map, String name, String value) {
+        String existing = null;
+        for (String k : map.keySet()) {
+            if (k.equalsIgnoreCase(name)) { existing = k; break; }
+        }
+        if (existing != null) map.remove(existing);
+        map.put(name, value);
     }
 
     private static void addInline(CliArgs a, String value) {
@@ -229,6 +320,11 @@ public final class CliArgs {
         u.append("  --envelope-from <a>   SMTP envelope MAIL FROM (return-path); SPF validates this.").append(nl);
         u.append("  --raw-from            Write --from into From: verbatim, skipping validation.").append(nl);
         u.append("  --reply-to <addr>     Reply-To address.").append(nl);
+        u.append("  --in-reply-to <id>    In-Reply-To header (e.g. <msg-id@example.com>).").append(nl);
+        u.append("  --references <ids>    References header (space-separated Message-IDs).").append(nl);
+        u.append("  --message-id <id>     Custom Message-ID header (overrides auto-generation).").append(nl);
+        u.append("  -H, --header \"K: V\"   Set or override any header (repeatable).").append(nl);
+        u.append("  --remove-header <k>   Strip a header by name (repeatable; useful with --eml).").append(nl);
         u.append("  --subject \"...\"       Subject line.").append(nl);
         u.append("  --subject-file <f>    Read the subject from a file (first line).").append(nl);
         u.append("  --body \"...\"          Inline message body.").append(nl);

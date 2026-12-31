@@ -15,6 +15,7 @@ import email.utils
 import io
 import json
 import mimetypes
+import re
 import smtplib
 import ssl
 import urllib.error
@@ -32,6 +33,59 @@ def _as_bool(v) -> bool:
     if isinstance(v, bool):
         return v
     return str(v or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+_HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9-]+$")
+
+
+def validate_header_name(name: str) -> str:
+    n = (name or "").strip()
+    if not n or not _HEADER_NAME_RE.match(n):
+        raise ValueError(f"Invalid header name: '{name}' (use letters, digits, hyphens only)")
+    return n
+
+
+def validate_header_value(name: str, value: str) -> str:
+    v = "" if value is None else str(value)
+    if "\r" in v or "\n" in v:
+        raise ValueError(f"Header '{name}' value must not contain CR or LF")
+    return v
+
+
+def resolve_header_ops(form: dict) -> tuple[list[tuple[str, str]], set[str]]:
+    """Return (set_headers, remove_lower) from form shortcuts and custom header rows."""
+    ordered: list[tuple[str, str]] = []
+    remove_lower: set[str] = set()
+
+    def put(name: str, value: str) -> None:
+        n = validate_header_name(name)
+        v = validate_header_value(n, value)
+        nl = n.lower()
+        ordered[:] = [(k, val) for k, val in ordered if k.lower() != nl]
+        ordered.append((n, v))
+        remove_lower.discard(nl)
+
+    for row in form.get("headers") or []:
+        if not isinstance(row, dict):
+            continue
+        raw_name = (row.get("name") or "").strip()
+        if not raw_name:
+            continue
+        action = (row.get("action") or "set").strip().lower()
+        if action == "remove":
+            n = validate_header_name(raw_name)
+            nl = n.lower()
+            ordered[:] = [(k, val) for k, val in ordered if k.lower() != nl]
+            remove_lower.add(nl)
+        else:
+            put(raw_name, (row.get("value") or "").strip())
+
+    for key, hdr in (("inReplyTo", "In-Reply-To"), ("references", "References"), ("messageId", "Message-ID")):
+        val = (form.get(key) or "").strip()
+        if val:
+            put(hdr, val)
+
+    return ordered, remove_lower
 
 
 def _fetch_oauth_token(cfg: dict) -> str:
@@ -123,7 +177,12 @@ def _prepare_raw_eml(raw: bytes, form: dict, cfg: dict) -> tuple[bytes, str, lis
     orig_bcc = _header_value(logical, "bcc")
     orig_msgid = _header_value(logical, "message-id")
 
-    drop = {b"bcc", b"message-id"}  # never transmit Bcc; always randomize Message-ID per send
+    set_headers, remove_lower = resolve_header_ops(form)
+    set_lower = {k.lower() for k, _ in set_headers}
+    has_custom_msgid = "message-id" in set_lower
+    remove_msgid = (not has_custom_msgid) and ("message-id" in remove_lower)
+
+    drop = {b"bcc", b"message-id"}  # never transmit Bcc; randomize Message-ID unless overridden/removed
     if ov_from:
         drop.add(b"from")
     if ov_to:
@@ -132,6 +191,10 @@ def _prepare_raw_eml(raw: bytes, form: dict, cfg: dict) -> tuple[bytes, str, lis
         drop.add(b"cc")
     if ov_reply:
         drop.add(b"reply-to")
+    for r in remove_lower:
+        drop.add(r.encode("ascii"))
+    for k in set_lower:
+        drop.add(k.encode("ascii"))
 
     kept = []
     for h in logical:
@@ -139,27 +202,31 @@ def _prepare_raw_eml(raw: bytes, form: dict, cfg: dict) -> tuple[bytes, str, lis
         if hname not in drop:
             kept.append(h)
 
-    if ov_from:
+    if ov_from and "from" not in set_lower:
         kept.append(b"From: " + ov_from.encode("utf-8"))
-    if ov_to:
+    if ov_to and "to" not in set_lower:
         kept.append(b"To: " + ", ".join(ov_to).encode("utf-8"))
-    if ov_cc:
+    if ov_cc and "cc" not in set_lower:
         kept.append(b"Cc: " + ", ".join(ov_cc).encode("utf-8"))
-    if ov_reply:
+    if ov_reply and "reply-to" not in set_lower:
         kept.append(b"Reply-To: " + ov_reply.encode("utf-8"))
 
-    # Generate a fresh unique Message-ID on every send (preserve original domain if valid)
-    msgid_domain = "smtp-mailer.local"
-    if "@" in orig_msgid:
-        dom = orig_msgid.rsplit("@", 1)[-1].strip().rstrip(">").strip()
-        if dom and all(c.isalnum() or c in ".-" for c in dom):
-            msgid_domain = dom
-    elif "@" in (ov_from or orig_from):
-        _, parsed_addr = email.utils.parseaddr(ov_from or orig_from)
-        if "@" in parsed_addr:
-            msgid_domain = parsed_addr.rsplit("@", 1)[-1].strip()
-    new_msgid = email.utils.make_msgid(domain=msgid_domain)
-    kept.append(b"Message-ID: " + new_msgid.encode("ascii"))
+    for k, v in set_headers:
+        kept.append(f"{k}: {v}".encode("utf-8"))
+
+    if not has_custom_msgid and not remove_msgid:
+        # Generate a fresh unique Message-ID on every send (preserve original domain if valid)
+        msgid_domain = "smtp-mailer.local"
+        if "@" in orig_msgid:
+            dom = orig_msgid.rsplit("@", 1)[-1].strip().rstrip(">").strip()
+            if dom and all(c.isalnum() or c in ".-" for c in dom):
+                msgid_domain = dom
+        elif "@" in (ov_from or orig_from):
+            _, parsed_addr = email.utils.parseaddr(ov_from or orig_from)
+            if "@" in parsed_addr:
+                msgid_domain = parsed_addr.rsplit("@", 1)[-1].strip()
+        new_msgid = email.utils.make_msgid(domain=msgid_domain)
+        kept.append(b"Message-ID: " + new_msgid.encode("ascii"))
 
     rebuilt = eol.join(kept) + eol + eol + body
 
@@ -277,6 +344,13 @@ def _build_mime(form: dict, cfg: dict, root: Path) -> tuple[bytes, str, list]:
     msg["Subject"] = subject
     msg["Date"] = email.utils.formatdate(localtime=True)
     msg["Message-ID"] = email.utils.make_msgid()
+
+    set_headers, remove_lower = resolve_header_ops(form)
+    for r in remove_lower:
+        del msg[r]
+    for k, v in set_headers:
+        del msg[k]
+        msg[k] = v
 
     rcpts = [addr for _, addr in email.utils.getaddresses(to_list + cc_list + bcc_list) if addr]
     if not rcpts:

@@ -82,6 +82,11 @@ Or run the class through Maven without a jar: `mvn -q compile exec:java`.
 | `--envelope-from <addr>` | Set the SMTP envelope `MAIL FROM` (return-path) independently of the `From:` header — the identity SPF validates. |
 | `--raw-from` | Write `--from` into the `From:` header verbatim, skipping RFC address validation (e.g. `--from "administrator*"`). |
 | `--reply-to <addr>` | Reply-To address. |
+| `--in-reply-to <id>` | Set/override `In-Reply-To` header (e.g. `<msg-id@example.com>`). Works in both normal and `--eml` modes. |
+| `--references <ids>` | Set/override `References` header. |
+| `--message-id <id>` | Set/override `Message-ID` header (overrides auto-generation / `.eml` randomization). |
+| `-H, --header "Name: Value"` | Set or override any header (repeatable; works in both normal and `--eml` modes). |
+| `--remove-header <Name>` | Strip a header by name (repeatable; especially useful with `--eml`). |
 | `--subject "..."` / `--subject-file <f>` | Subject inline, or read from a file. |
 | `--body "..."` / `--body-file <f>` | Body inline, or read from a file. |
 | `--html` | Treat the body as HTML (default: plain text). |
@@ -183,6 +188,11 @@ Recognised keys:
 | `from.raw` | `true` = write `From:` verbatim, skipping address validation. |
 | `envelope.from` | SMTP envelope `MAIL FROM` (return-path). |
 | `reply.to` | Reply-To address. |
+| `in.reply.to` | `In-Reply-To` header (custom Message-ID). |
+| `references` | `References` header. |
+| `message.id` | Custom `Message-ID` header. |
+| `header.<Name>` | Set/override any custom header (e.g. `header.X-Custom=value`). |
+| `remove.headers` | Comma-separated header names to strip. |
 | `subject` / `subject.file` | Subject inline, or first line of a file. |
 | `body` / `body.file` | Body inline, or from a file (use the file for HTML / multi-line). |
 | `html` | `true` = send as HTML. |

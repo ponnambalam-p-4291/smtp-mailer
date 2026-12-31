@@ -184,7 +184,13 @@ public final class SmtpMailer {
         if (args.eml != null) {
             return buildFromEml(session, cfg, args);
         }
-        MimeMessage msg = new MimeMessage(session);
+        Map<String, String> effectiveHeaders = resolveHeaders(args);
+        String customMsgId = findHeaderIgnoreCase(effectiveHeaders, "Message-ID");
+        boolean removeMsgId = customMsgId == null && containsIgnoreCase(args.removeHeaders, "Message-ID");
+
+        MimeMessage msg = (customMsgId != null || removeMsgId)
+                ? new CustomIdMimeMessage(session, customMsgId, removeMsgId)
+                : new MimeMessage(session);
 
         String from = args.from != null ? args.from : cfg.from;
         setFromHeader(msg, from, args.rawFrom);
@@ -203,7 +209,67 @@ public final class SmtpMailer {
 
         String bodyText = resolveBody(args);
         applyContent(msg, args, bodyText);
+
+        for (String name : args.removeHeaders) {
+            msg.removeHeader(name);
+        }
+        for (Map.Entry<String, String> e : effectiveHeaders.entrySet()) {
+            msg.setHeader(e.getKey(), e.getValue());
+        }
         return msg;
+    }
+
+    private static Map<String, String> resolveHeaders(CliArgs args) {
+        Map<String, String> out = new java.util.LinkedHashMap<String, String>();
+        for (Map.Entry<String, String> e : args.customHeaders.entrySet()) {
+            CliArgs.putHeaderIgnoreCase(out, e.getKey(), e.getValue());
+        }
+        if (args.inReplyTo != null && !args.inReplyTo.isBlank()) {
+            CliArgs.putHeaderIgnoreCase(out, "In-Reply-To", args.inReplyTo.trim());
+        }
+        if (args.references != null && !args.references.isBlank()) {
+            CliArgs.putHeaderIgnoreCase(out, "References", args.references.trim());
+        }
+        if (args.messageId != null && !args.messageId.isBlank()) {
+            CliArgs.putHeaderIgnoreCase(out, "Message-ID", args.messageId.trim());
+        }
+        return out;
+    }
+
+    private static String findHeaderIgnoreCase(Map<String, String> map, String name) {
+        for (Map.Entry<String, String> e : map.entrySet()) {
+            if (e.getKey().equalsIgnoreCase(name)) return e.getValue();
+        }
+        return null;
+    }
+
+    private static boolean containsIgnoreCase(List<String> list, String name) {
+        for (String s : list) {
+            if (s.equalsIgnoreCase(name)) return true;
+        }
+        return false;
+    }
+
+    private static final class CustomIdMimeMessage extends MimeMessage {
+        private final String customMessageId;
+        private final boolean removeMessageId;
+
+        CustomIdMimeMessage(Session session, String customMessageId, boolean removeMessageId) {
+            super(session);
+            this.customMessageId = customMessageId;
+            this.removeMessageId = removeMessageId;
+        }
+
+        @Override
+        protected void updateMessageID() throws jakarta.mail.MessagingException {
+            if (customMessageId != null) {
+                setHeader("Message-ID", customMessageId);
+            } else if (removeMessageId) {
+                removeHeader("Message-ID");
+            } else {
+                super.updateMessageID();
+            }
+        }
     }
 
     /**
@@ -270,13 +336,23 @@ public final class SmtpMailer {
         String origFrom = headerValue(logical, "from");
         String origMsgId = headerValue(logical, "message-id");
 
+        Map<String, String> effectiveHeaders = resolveHeaders(args);
+        String customMsgId = findHeaderIgnoreCase(effectiveHeaders, "Message-ID");
+        boolean removeMsgId = customMsgId == null && containsIgnoreCase(args.removeHeaders, "Message-ID");
+
         java.util.Set<String> drop = new java.util.HashSet<String>();
         drop.add("bcc");                        // never transmit Bcc
-        drop.add("message-id");                 // always randomize Message-ID per send
+        drop.add("message-id");                 // randomize per send unless overridden or removed
         if (ovFrom)  drop.add("from");
         if (ovTo)    drop.add("to");
         if (ovCc)    drop.add("cc");
         if (ovReply) drop.add("reply-to");
+        for (String r : args.removeHeaders) {
+            drop.add(r.toLowerCase(Locale.ROOT));
+        }
+        for (String k : effectiveHeaders.keySet()) {
+            drop.add(k.toLowerCase(Locale.ROOT));
+        }
 
         java.util.List<String> kept = new java.util.ArrayList<String>();
         for (String h : logical) {
@@ -288,14 +364,19 @@ public final class SmtpMailer {
         if (ovTo)    kept.add("To: " + String.join(", ", args.to));
         if (ovCc)    kept.add("Cc: " + String.join(", ", args.cc));
         if (ovReply) kept.add("Reply-To: " + args.replyTo);
-        String msgIdDomain = "smtp-mailer.local";
-        if (origMsgId != null && origMsgId.contains("@")) {
-            String dom = origMsgId.substring(origMsgId.lastIndexOf('@') + 1).replace(">", "").trim();
-            if (!dom.isEmpty() && dom.matches("[A-Za-z0-9.-]+")) {
-                msgIdDomain = dom;
-            }
+        for (Map.Entry<String, String> e : effectiveHeaders.entrySet()) {
+            kept.add(e.getKey() + ": " + e.getValue());
         }
-        kept.add("Message-ID: <" + java.util.UUID.randomUUID() + "@" + msgIdDomain + ">");
+        if (customMsgId == null && !removeMsgId) {
+            String msgIdDomain = "smtp-mailer.local";
+            if (origMsgId != null && origMsgId.contains("@")) {
+                String dom = origMsgId.substring(origMsgId.lastIndexOf('@') + 1).replace(">", "").trim();
+                if (!dom.isEmpty() && dom.matches("[A-Za-z0-9.-]+")) {
+                    msgIdDomain = dom;
+                }
+            }
+            kept.add("Message-ID: <" + java.util.UUID.randomUUID() + "@" + msgIdDomain + ">");
+        }
 
         String newHeaderBlock = String.join(eol, kept) + eol + eol;  // terminate last header + blank line
         byte[] headerBytes = newHeaderBlock.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);

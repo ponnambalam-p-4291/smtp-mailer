@@ -282,8 +282,26 @@ def build_command(form: dict, cfg_path: Path, tmp: list) -> list:
         cmd.append("--raw-from")
     if (form.get("replyTo") or "").strip():
         cmd.extend(["--reply-to", form["replyTo"].strip()])
+    if (form.get("inReplyTo") or "").strip():
+        cmd.extend(["--in-reply-to", form["inReplyTo"].strip()])
+    if (form.get("references") or "").strip():
+        cmd.extend(["--references", form["references"].strip()])
+    if (form.get("messageId") or "").strip():
+        cmd.extend(["--message-id", form["messageId"].strip()])
+    for row in form.get("headers") or []:
+        if not isinstance(row, dict):
+            continue
+        name = (row.get("name") or "").strip()
+        if not name:
+            continue
+        action = (row.get("action") or "set").strip().lower()
+        if action == "remove":
+            cmd.extend(["--remove-header", name])
+        else:
+            val = (row.get("value") or "").strip()
+            cmd.extend(["--header", f"{name}: {val}"])
 
-    # EML mode: send the file verbatim; the address flags above override its headers.
+    # EML mode: send the file verbatim; the address and header flags above override its headers.
     # No subject/body/attachment/inline/html may be combined with --eml.
     eml = write_temp_eml(form, tmp)
     if eml is not None:

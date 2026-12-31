@@ -276,6 +276,17 @@
   .divider{height:1px;background:var(--border);border:0;margin:4px 0}
   .checks-inline{display:flex;flex-wrap:wrap;gap:4px 18px}
 
+  /* Header manipulation editor */
+  .hdr-list{display:flex;flex-direction:column;gap:7px}
+  .hdr-row{display:grid;grid-template-columns:88px minmax(110px,.85fr) minmax(0,1.35fr) 28px;gap:7px;align-items:center}
+  .hdr-row select{padding:5px 7px;min-height:32px;font-size:12px}
+  .hdr-row input{min-height:32px;padding:5px 9px;font-size:12.5px;font-family:var(--font-mono)}
+  .hdr-row.is-remove .hdr-val{opacity:.45;pointer-events:none;background:var(--surface-2)}
+  .hdr-empty{font-size:12px;color:var(--faint);padding:10px 12px;border:1px dashed var(--border);border-radius:var(--radius-sm);text-align:center}
+  @media (max-width:600px){.hdr-row{grid-template-columns:82px 1fr 28px}.hdr-row .hdr-val{grid-column:1 / -1}}
+  .msgid-inline{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .msgid-inline code{font-family:var(--font-mono);font-size:12px;word-break:break-all}
+
   /* Always-visible composer footer */
   .composer-foot{
     flex:none;display:flex;align-items:center;gap:9px;padding:10px 14px;
@@ -580,6 +591,9 @@
           <!-- Sub-tabs inside composer -->
           <div class="subtabs" role="tablist">
             <button type="button" class="subtab on" data-subtab="compose" role="tab" aria-selected="true">Message</button>
+            <button type="button" class="subtab" data-subtab="headers" role="tab" aria-selected="false">
+              Headers <span class="cnt" id="headersCnt" hidden>0</span>
+            </button>
             <button type="button" class="subtab" data-subtab="sender" role="tab" aria-selected="false">
               Sender &amp; files <span class="cnt" id="senderCnt" hidden>0</span>
             </button>
@@ -605,6 +619,7 @@
                   </div>
                   <div class="inline-pills">
                     <button type="button" class="pill-btn" id="toggleCcBcc">+ Cc / Bcc</button>
+                    <button type="button" class="pill-btn" id="quickHeadersChip" hidden></button>
                     <button type="button" class="pill-btn" id="quickFromChip" hidden></button>
                     <button type="button" class="pill-btn" id="quickAttachChip" hidden></button>
                   </div>
@@ -699,7 +714,56 @@
             </div>
           </div>
 
-          <!-- SUBTAB 2: SENDER, ATTACHMENTS & DIAGNOSTICS -->
+          <!-- SUBTAB 2: HEADERS (Applies to both Write & Raw .eml) -->
+          <div class="tab-body" id="pane-headers" hidden>
+            <div class="field">
+              <div class="field-head">
+                <label for="f-inReplyTo">In-Reply-To</label>
+                <span class="hint">custom Message-ID this email replies to</span>
+              </div>
+              <input id="f-inReplyTo" type="text" class="mono" data-k="inReplyTo" placeholder="&lt;original-message-id@example.com&gt;">
+            </div>
+            <div class="row2">
+              <div class="field">
+                <div class="field-head">
+                  <label for="f-references">References</label>
+                  <span class="hint">space-separated IDs</span>
+                </div>
+                <input id="f-references" type="text" class="mono" data-k="references" placeholder="&lt;id1@example.com&gt; &lt;id2@example.com&gt;">
+              </div>
+              <div class="field">
+                <div class="field-head">
+                  <label for="f-messageId">Message-ID</label>
+                  <span class="hint">blank = auto-generated</span>
+                </div>
+                <input id="f-messageId" type="text" class="mono" data-k="messageId" placeholder="&lt;custom-id@example.com&gt;">
+              </div>
+            </div>
+            <span class="hint">Applies to both Write and Raw .eml modes. Existing headers with the same name are replaced.</span>
+
+            <hr class="divider">
+
+            <div class="field">
+              <div class="field-head">
+                <div class="field-head-left">
+                  <span class="field-label">Custom headers</span>
+                  <span class="hint">set/override or strip any header</span>
+                </div>
+                <button type="button" class="btn xs" id="addHdrBtn">+ Add header</button>
+              </div>
+              <div class="preset-bar" style="margin-bottom:4px">
+                <span>Quick add:</span>
+                <button type="button" class="pill-btn" data-hdr-preset="Thread-Topic" data-hdr-val="">Thread-Topic</button>
+                <button type="button" class="pill-btn" data-hdr-preset="Auto-Submitted" data-hdr-val="auto-generated">Auto-Submitted</button>
+                <button type="button" class="pill-btn" data-hdr-preset="X-Priority" data-hdr-val="1 (Highest)">X-Priority</button>
+                <button type="button" class="pill-btn" data-hdr-preset="Precedence" data-hdr-val="bulk">Precedence</button>
+                <button type="button" class="pill-btn" data-hdr-preset="DKIM-Signature" data-hdr-act="remove">Strip DKIM-Signature</button>
+              </div>
+              <div class="hdr-list" id="hdrList"></div>
+            </div>
+          </div>
+
+          <!-- SUBTAB 3: SENDER, ATTACHMENTS & DIAGNOSTICS -->
           <div class="tab-body" id="pane-sender" hidden>
             <div class="row2">
               <div class="field">
@@ -1110,7 +1174,7 @@
   </dialog>
 
   <!-- 6. Graph Send .eml Dialog -->
-  <dialog id="graphSendDlg" aria-labelledby="graphSendTitle" closedby="any">
+  <dialog id="graphSendDlg" class="wide" aria-labelledby="graphSendTitle" closedby="any">
     <form id="graphSendForm" novalidate>
       <div class="dlg-head">
         <h2 id="graphSendTitle">Send .eml via Microsoft Graph</h2>
@@ -1126,6 +1190,28 @@
         <label class="field"><span class="field-label">.eml file(s)</span>
           <input id="graphFiles" type="file" accept=".eml,message/rfc822" multiple>
         </label>
+        <hr class="divider" style="margin:12px 0">
+        <div class="field">
+          <div class="field-head"><label for="graphInReplyTo">In-Reply-To</label><span class="hint">optional header override</span></div>
+          <input id="graphInReplyTo" type="text" class="mono" placeholder="&lt;original-message-id@example.com&gt;">
+        </div>
+        <div class="row2" style="margin-bottom:11px">
+          <div class="field" style="margin-bottom:0">
+            <div class="field-head"><label for="graphReferences">References</label></div>
+            <input id="graphReferences" type="text" class="mono" placeholder="&lt;id1@example.com&gt;">
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <div class="field-head"><label for="graphMessageId">Message-ID</label><span class="hint">blank = random</span></div>
+            <input id="graphMessageId" type="text" class="mono" placeholder="&lt;custom-id@example.com&gt;">
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-head">
+            <span class="field-label">Custom headers</span>
+            <button type="button" class="btn xs" id="graphAddHdrBtn">+ Add header</button>
+          </div>
+          <div class="hdr-list" id="graphHdrList"></div>
+        </div>
         <p class="mb-status err" id="graphErr" role="alert" style="margin:8px 0 0"></p>
       </div>
       <div class="dlg-foot">
@@ -1201,6 +1287,7 @@ function setSubtab(name){
     b.setAttribute('aria-selected', String(on));
   });
   byId('pane-compose').hidden = name !== 'compose';
+  byId('pane-headers').hidden = name !== 'headers';
   byId('pane-sender').hidden = name !== 'sender';
   byId('pane-server').hidden = name !== 'server';
   byId('composeModeSeg').hidden = name !== 'compose';
@@ -1344,6 +1431,73 @@ dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag
 byId('emlfile').addEventListener('change', e => loadEmlFile(e.target.files[0]));
 byId('emlclear').addEventListener('click', e => { e.stopPropagation(); clearEmlFile(); });
 
+/* Custom headers dynamic editor (shared by Compose & Graph Send .eml) */
+function createHeaderEditor(listEl, onChange){
+  let rows = [];
+  function render(){
+    if(!rows.length){
+      listEl.innerHTML = '<div class="hdr-empty">No custom headers yet. Click <b>+ Add header</b> or use a quick-add pill above.</div>';
+      return;
+    }
+    listEl.innerHTML = rows.map((r, i) => `
+      <div class="hdr-row ${r.action === 'remove' ? 'is-remove' : ''}" data-hi="${i}">
+        <select class="hdr-act" aria-label="Header action">
+          <option value="set"${r.action !== 'remove' ? ' selected' : ''}>Set</option>
+          <option value="remove"${r.action === 'remove' ? ' selected' : ''}>Remove</option>
+        </select>
+        <input type="text" class="hdr-name" value="${esc(r.name)}" placeholder="Header-Name" aria-label="Header name">
+        <input type="text" class="hdr-val" value="${esc(r.value)}" placeholder="${r.action === 'remove' ? '(stripped from message)' : 'Header value'}" ${r.action === 'remove' ? 'disabled' : ''} aria-label="Header value">
+        <button type="button" class="btn ghost icon-sm danger-text hdr-del" title="Remove row" aria-label="Remove header row">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>`).join('');
+  }
+  listEl.addEventListener('change', e => {
+    const rowEl = e.target.closest('.hdr-row'); if(!rowEl) return;
+    const i = +rowEl.dataset.hi;
+    if(e.target.classList.contains('hdr-act')){
+      rows[i].action = e.target.value;
+      render();
+      onChange && onChange();
+    }
+  });
+  listEl.addEventListener('input', e => {
+    const rowEl = e.target.closest('.hdr-row'); if(!rowEl) return;
+    const i = +rowEl.dataset.hi;
+    if(e.target.classList.contains('hdr-name')) rows[i].name = e.target.value;
+    else if(e.target.classList.contains('hdr-val')) rows[i].value = e.target.value;
+    onChange && onChange();
+  });
+  listEl.addEventListener('click', e => {
+    const btn = e.target.closest('.hdr-del'); if(!btn) return;
+    const rowEl = btn.closest('.hdr-row');
+    rows.splice(+rowEl.dataset.hi, 1);
+    render();
+    onChange && onChange();
+  });
+  render();
+  return {
+    get: () => rows.map(r => ({action: r.action === 'remove' ? 'remove' : 'set', name: (r.name || '').trim(), value: r.value || ''})).filter(r => r.name),
+    getAll: () => rows.map(r => ({...r})),
+    set: arr => { rows = (arr || []).map(r => ({action: r.action === 'remove' ? 'remove' : 'set', name: r.name || '', value: r.value || ''})); render(); },
+    add: (name = '', value = '', action = 'set') => {
+      rows.push({action, name, value});
+      render();
+      const last = listEl.querySelector(`.hdr-row[data-hi="${rows.length - 1}"] ${name && action !== 'remove' ? '.hdr-val' : '.hdr-name'}`);
+      if(last) last.focus();
+      onChange && onChange();
+    },
+    clear: () => { rows = []; render(); onChange && onChange(); },
+  };
+}
+const composeHdrEditor = createHeaderEditor(byId('hdrList'), () => { updateSummaries(); saveDraft(); });
+const graphHdrEditor = createHeaderEditor(byId('graphHdrList'));
+byId('addHdrBtn').onclick = () => composeHdrEditor.add();
+byId('graphAddHdrBtn').onclick = () => graphHdrEditor.add();
+document.querySelectorAll('[data-hdr-preset]').forEach(btn => {
+  btn.onclick = () => composeHdrEditor.add(btn.dataset.hdrPreset, btn.dataset.hdrVal || '', btn.dataset.hdrAct || 'set');
+});
+
 /* Live summary strip & badges */
 function updateSummaries(){
   const host = ($('#form [data-k="smtp.host"]').value || '').trim();
@@ -1362,6 +1516,22 @@ function updateSummaries(){
     warnDot.hidden = true;
     byId('srvSummary').innerHTML = `<strong>${esc(host)}:${esc(port)}</strong> · ${tls} · ${mode}${user ? ' · ' + esc(user) : ''}`;
   }
+
+  /* Count active Headers options */
+  const inReply = ($('#form [data-k="inReplyTo"]').value || '').trim();
+  const refs = ($('#form [data-k="references"]').value || '').trim();
+  const mid = ($('#form [data-k="messageId"]').value || '').trim();
+  const customHdrs = composeHdrEditor.get();
+  const hdrCnt = (inReply ? 1 : 0) + (refs ? 1 : 0) + (mid ? 1 : 0) + customHdrs.length;
+  const hdrBadge = byId('headersCnt');
+  hdrBadge.hidden = hdrCnt === 0;
+  hdrBadge.textContent = hdrCnt;
+
+  const hc = byId('quickHeadersChip');
+  if(hdrCnt){
+    hc.hidden = false; hc.className = 'pill-btn on';
+    hc.textContent = (inReply && hdrCnt === 1) ? 'In-Reply-To' : `${hdrCnt} header${hdrCnt === 1 ? '' : 's'}`;
+  } else hc.hidden = true;
 
   /* Count active Sender & Files options */
   const senderKeys = ['from','envelopeFrom','replyTo','attach','inline'];
@@ -1386,13 +1556,14 @@ function updateSummaries(){
   if(fileCount){ ac.hidden = false; ac.className = 'pill-btn on'; ac.textContent = `${fileCount} file${fileCount === 1 ? '' : 's'}`; }
   else ac.hidden = true;
 }
+byId('quickHeadersChip').onclick = () => setSubtab('headers');
 byId('quickFromChip').onclick = () => setSubtab('sender');
 byId('quickAttachChip').onclick = () => setSubtab('sender');
 
 /* Draft persistence in localStorage (non-secrets) */
 function saveDraft(){
   try{
-    const d = {mode, composeMode, fields:{}};
+    const d = {mode, composeMode, fields:{}, headers: composeHdrEditor.getAll()};
     for(const el of fields){
       const k = el.dataset.k;
       if(SECRET_KEYS.has(k)) continue;
@@ -1414,6 +1585,7 @@ function applyDraft(){
         else el.value = d.fields[k] ?? '';
       }
     }
+    if(Array.isArray(d.headers)) composeHdrEditor.set(d.headers);
     if(d.mode) setMode(d.mode);
     setHtmlMode(byId('f-html').checked);
     setSubjSrc(byId('f-subjectFile').value.trim() ? 'file' : 'text');
@@ -1439,6 +1611,7 @@ function collect(){
     const k = el.dataset.k;
     o[k] = el.type === 'checkbox' ? el.checked : el.value;
   }
+  o['headers'] = composeHdrEditor.get();
   o['auth.mode'] = mode;
   if(composeMode === 'eml' && emlB64) o['emlB64'] = emlB64;
   return o;
@@ -1449,6 +1622,7 @@ function fill(data){
   const c = data.config || {}, m = data.message || {};
   const get = k => (k in c) ? c[k] : (k in m ? m[k] : undefined);
   const msgMap = {to:'to',cc:'cc',bcc:'bcc',from:'from','envelope.from':'envelopeFrom','reply.to':'replyTo',
+    'in.reply.to':'inReplyTo',references:'references','message.id':'messageId',
     subject:'subject','subject.file':'subjectFile',body:'body','body.file':'bodyFile',attach:'attach',inline:'inline'};
   for(const el of fields){
     const k = el.dataset.k;
@@ -1464,6 +1638,16 @@ function fill(data){
     if(el.type === 'checkbox') el.checked = String(v).toLowerCase() === 'true';
     else el.value = v;
   }
+  const initHdrs = [];
+  for(const [mk, mv] of Object.entries(m)){
+    if(mk.startsWith('header.') && mk.length > 7) initHdrs.push({action:'set', name: mk.slice(7), value: mv});
+  }
+  if(m['remove.headers']){
+    for(const rh of m['remove.headers'].split(',').map(s => s.trim()).filter(Boolean)){
+      initHdrs.push({action:'remove', name: rh, value: ''});
+    }
+  }
+  composeHdrEditor.set(initHdrs);
   byId('f-html').checked = (m['html'] || '').toLowerCase() === 'true';
   $('#form [data-k="rawFrom"]').checked = (m['from.raw'] || '').toLowerCase() === 'true';
   setMode((c['auth.mode'] || 'BASIC').toUpperCase() === 'OAUTH' ? 'OAUTH' : 'BASIC');
@@ -1649,6 +1833,13 @@ byId('preview').onclick = () => {
   push('--from', f.from); push('--envelope-from', f.envelopeFrom);
   if(f.rawFrom) parts.push('--raw-from');
   push('--reply-to', f.replyTo);
+  push('--in-reply-to', f.inReplyTo);
+  push('--references', f.references);
+  push('--message-id', f.messageId);
+  for(const h of (f.headers || [])){
+    if(h.action === 'remove') parts.push('--remove-header ' + quote(h.name));
+    else parts.push('-H ' + quote(`${h.name}: ${h.value}`));
+  }
   if(composeMode === 'eml' && emlB64){ parts.push('--eml ' + quote(emlName || '<uploaded.eml>')); }
   else{
     if(f.subjectFile && f.subjectFile.trim()) push('--subject-file', f.subjectFile); else push('--subject', f.subject);
@@ -1995,8 +2186,30 @@ async function delMails(uids){
 /* Mail details */
 function showDetails(i){
   const m = messages[i], d = byId('details');
-  const rows = [['From', m.from], ['To', m.to], ['Date', fullDate(m.date)], ['Size', fmtSize(m.size)], ['Message-ID', m.messageId]].filter(([, v]) => v);
-  byId('details-meta').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  const rows = [['From', m.from], ['To', m.to], ['Date', fullDate(m.date)], ['Size', fmtSize(m.size)]].filter(([, v]) => v);
+  let html = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  if(m.messageId){
+    html += `<dt>Message-ID</dt><dd><div class="msgid-inline"><code>${esc(m.messageId)}</code>`
+      + `<button type="button" class="btn xs" id="copyMsgIdBtn">Copy</button>`
+      + `<button type="button" class="btn xs" id="replyWithMsgIdBtn">Use as In-Reply-To</button>`
+      + `</div></dd>`;
+  }
+  byId('details-meta').innerHTML = html;
+  if(m.messageId){
+    byId('copyMsgIdBtn').onclick = async () => {
+      try{ await navigator.clipboard.writeText(m.messageId); byId('copyMsgIdBtn').textContent = 'Copied'; }catch{}
+      setTimeout(() => { if(byId('copyMsgIdBtn')) byId('copyMsgIdBtn').textContent = 'Copy'; }, 1400);
+    };
+    byId('replyWithMsgIdBtn').onclick = () => {
+      byId('f-inReplyTo').value = m.messageId;
+      updateSummaries();
+      saveDraft();
+      d.close('reply');
+      setView('/', true);
+      setSubtab('headers');
+      flash(`Set In-Reply-To to ${m.messageId}`, true);
+    };
+  }
   byId('details-subject').textContent = m.unreadable
     ? 'The mail server could not return the header of this mail. You can still delete it.'
     : (m.subject + (m.subjectLength > 300 ? `\n\n(Subject has ${m.subjectLength.toLocaleString()} characters. First 300 shown.)` : ''));
@@ -2261,6 +2474,7 @@ byId('upload').onclick = () => {
   if(acc.protocol === 'graph'){
     byId('graphErr').textContent = '';
     byId('graphSendForm').reset();
+    graphHdrEditor.clear();
     byId('graphSendDlg').showModal();
     return;
   }
@@ -2289,7 +2503,13 @@ byId('graphSendForm').onsubmit = async e => {
   const btn = byId('graphSubmit'); btn.disabled = true; btn.textContent = 'Sending…';
   try{
     const emls = await Promise.all(files.map(toB64));
-    const j = await mbApi('send-mime', {account: activeAccId, to, emls});
+    const j = await mbApi('send-mime', {
+      account: activeAccId, to, emls,
+      inReplyTo: byId('graphInReplyTo').value.trim(),
+      references: byId('graphReferences').value.trim(),
+      messageId: byId('graphMessageId').value.trim(),
+      headers: graphHdrEditor.get(),
+    });
     byId('graphSendDlg').close();
     mbStatus(j.note || `Sent ${j.count} mail(s).`, 'ok');
   }catch(err){ byId('graphErr').textContent = err.message; }

@@ -44,6 +44,8 @@ from pathlib import Path
 
 import sys
 
+import py_smtp
+
 WEBAPP = Path(__file__).resolve().parent
 
 
@@ -845,11 +847,24 @@ def append_messages(load_props, config_path, form) -> dict:
 MAX_GRAPH_MIME = 3 * 1024 * 1024    # Graph sendMail with MIME: request limit is 4 MB after base64
 
 
-def _set_recipient(raw: bytes, to: str, frm: str = "") -> bytes:
-    """Replace To, Cc, Bcc, and Message-ID (and From/Sender with frm, if given). Other header bytes stay."""
+def _set_recipient(raw: bytes, to: str, frm: str = "", header_ops: tuple | None = None) -> bytes:
+    """Replace To, Cc, Bcc, and Message-ID (and From/Sender with frm, if given), plus any
+    custom header sets/removals. Other header bytes stay untouched."""
+    set_headers, remove_lower = header_ops if header_ops is not None else ([], set())
+    set_lower = {k.lower() for k, _ in set_headers}
+    has_custom_msgid = "message-id" in set_lower
+    remove_msgid = (not has_custom_msgid) and ("message-id" in remove_lower)
+
     raw = raw.replace(b"\r\n", b"\n")
     head, sep, body = raw.partition(b"\n\n")
-    drop = (b"to", b"cc", b"bcc", b"from", b"sender", b"reply-to", b"message-id") if frm else (b"to", b"cc", b"bcc", b"message-id")
+    drop = {b"to", b"cc", b"bcc", b"message-id"}
+    if frm:
+        drop.update({b"from", b"sender", b"reply-to"})
+    for r in remove_lower:
+        drop.add(r.encode("ascii"))
+    for k in set_lower:
+        drop.add(k.encode("ascii"))
+
     out, skip = [], False
     for line in head.split(b"\n"):
         if line[:1] in (b" ", b"\t"):
@@ -859,20 +874,24 @@ def _set_recipient(raw: bytes, to: str, frm: str = "") -> bytes:
         skip = line.split(b":", 1)[0].strip().lower() in drop
         if not skip:
             out.append(line)
-    if frm:
-        out.append(b"From: " + frm.encode())
-    out.append(b"To: " + to.encode())
-    dom = frm.rsplit("@", 1)[-1].strip() if "@" in frm else "smtp-mailer.local"
-    out.append(b"Message-ID: " + email.utils.make_msgid(domain=dom).encode("ascii"))
+    if frm and "from" not in set_lower:
+        out.append(b"From: " + frm.encode("utf-8"))
+    if "to" not in set_lower:
+        out.append(b"To: " + to.encode("utf-8"))
+    for k, v in set_headers:
+        out.append(f"{k}: {v}".encode("utf-8"))
+    if not has_custom_msgid and not remove_msgid:
+        dom = frm.rsplit("@", 1)[-1].strip() if "@" in frm else "smtp-mailer.local"
+        out.append(b"Message-ID: " + email.utils.make_msgid(domain=dom).encode("ascii"))
     return (b"\n".join(out) + b"\n\n" + body).replace(b"\n", b"\r\n")
 
 
-def _graph_send_mime(acc, to, raws) -> dict:
+def _graph_send_mime(acc, to, raws, header_ops: tuple | None = None) -> dict:
     token = _token(acc)
     url = _graph_base(acc) + "/sendMail"
     done = 0
     for raw in raws:
-        req = urllib.request.Request(url, base64.b64encode(_set_recipient(raw, to, acc["user"])), {
+        req = urllib.request.Request(url, base64.b64encode(_set_recipient(raw, to, acc["user"], header_ops)), {
             "Authorization": "Bearer " + token, "Content-Type": "text/plain",
             "User-Agent": "smtp-mailer-mailboxes"}, method="POST")
         try:
@@ -892,6 +911,10 @@ def send_mime(load_props, config_path, form) -> dict:
     to = (form.get("to") or "").strip()
     if not re.fullmatch(r"[^@\s,;<>]+@[^@\s,;<>]+\.[A-Za-z]{2,}", to):
         raise MailboxError("Give one valid To address.")
+    try:
+        header_ops = py_smtp.resolve_header_ops(form)
+    except ValueError as e:
+        raise MailboxError(str(e)) from None
     raws = []
     for item in form.get("emls") or []:
         try:
@@ -903,7 +926,7 @@ def send_mime(load_props, config_path, form) -> dict:
         raws.append(raw)
     if not raws:
         raise MailboxError("Choose at least one .eml file.")
-    return _graph_send_mime(acc, to, raws)
+    return _graph_send_mime(acc, to, raws, header_ops)
 
 
 def test_account(load_props, config_path, form) -> dict:
